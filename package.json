@@ -1,0 +1,13 @@
+{
+  "name": "specimen-zero",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Specimen Zero — landscape mobile tower defense (HTML5, offline-capable).",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test tests/sim/",
+    "test:e2e": "node tests/e2e/run.mjs",
+    "shots": "node tools/shots.mjs"
+  }
+}
