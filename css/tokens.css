@@ -1,0 +1,106 @@
+/* Specimen Zero — design tokens (art book p.15). Fonts are vendored; no network at runtime. */
+
+@font-face {
+  font-family: 'SZ Display';
+  src: url('../assets/fonts/chakra-petch-latin-700-italic.woff2') format('woff2');
+  font-weight: 700; font-style: italic; font-display: swap;
+}
+@font-face {
+  font-family: 'SZ Display';
+  src: url('../assets/fonts/chakra-petch-latin-600-italic.woff2') format('woff2');
+  font-weight: 600; font-style: italic; font-display: swap;
+}
+@font-face {
+  font-family: 'SZ UI';
+  src: url('../assets/fonts/rajdhani-latin-500-normal.woff2') format('woff2');
+  font-weight: 500; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: 'SZ UI';
+  src: url('../assets/fonts/rajdhani-latin-600-normal.woff2') format('woff2');
+  font-weight: 600; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: 'SZ UI';
+  src: url('../assets/fonts/rajdhani-latin-700-normal.woff2') format('woff2');
+  font-weight: 700; font-style: normal; font-display: swap;
+}
+
+:root {
+  /* palette */
+  --hud: #101B29;
+  --hud-deep: #0A121C;
+  --hud-raise: #16263A;
+  --structure: #43576D;
+  --structure-hi: #5E7690;
+  --structure-lo: #2A3A4D;
+  --lane: #BFCBD9;
+  --lane-hi: #E6EDF5;
+  --cyan: #54E4FF;
+  --cyan-dim: #2A8FA8;
+  --cyan-deep: #0E3A4A;
+  --amber: #FFBA49;
+  --amber-dim: #A8721F;
+  --amber-deep: #3E2A0C;
+  --violet: #9B6BE8;
+  --lime: #B5F23D;
+  --red: #FF4B5C;
+  --red-deep: #3D0F18;
+  --ink: #F2F6FA;
+  --ink-2: #B9C6D4;
+  --ink-3: #7F90A3;
+  --glass: rgba(16, 27, 41, 0.86);
+  --glass-2: rgba(22, 38, 58, 0.92);
+
+  /* type */
+  --font-display: 'SZ Display', 'Chakra Petch', 'Arial Narrow', Impact, 'Segoe UI', sans-serif;
+  --font-ui: 'SZ UI', 'Rajdhani', 'Bahnschrift', 'Segoe UI', Roboto, system-ui, sans-serif;
+
+  /* fluid type scale (1rem is set on html from viewport height) */
+  --fs-xs: 0.72rem;
+  --fs-sm: 0.86rem;
+  --fs-md: 1rem;
+  --fs-lg: 1.22rem;
+  --fs-xl: 1.55rem;
+  --fs-2xl: 2rem;
+  --fs-3xl: 2.7rem;
+  --fs-hero: 3.6rem;
+
+  /* spacing scale */
+  --sp-1: 0.25rem;
+  --sp-2: 0.5rem;
+  --sp-3: 0.75rem;
+  --sp-4: 1rem;
+  --sp-5: 1.5rem;
+  --sp-6: 2rem;
+
+  /* chamfer cuts */
+  --cut-sm: 0.45rem;
+  --cut-md: 0.8rem;
+  --cut-lg: 1.2rem;
+
+  --touch: 44px;
+  --bw: 2px;
+
+  /* safe areas — overridable (tests set these to simulate a notch) */
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+
+  /* layout */
+  --rail-w: clamp(176px, 21vw, 340px);
+  --top-h: max(var(--touch), 2.9rem);
+  --tray-h: max(56px, 4.4rem);
+
+  --glow-cyan: 0 0 0.5rem rgba(84, 228, 255, 0.55);
+  --glow-amber: 0 0 0.5rem rgba(255, 186, 73, 0.55);
+  --dur-fast: 120ms;
+  --dur: 220ms;
+}
+
+html.notch-sim {
+  --safe-l: 44px;
+  --safe-r: 34px;
+  --safe-b: 21px;
+}
