@@ -47,6 +47,7 @@ img { -webkit-user-drag: none; user-select: none; }
 .screen {
   position: absolute; inset: 0;
   overflow: hidden;
+  isolation: isolate;
   padding: calc(var(--safe-t) + var(--sp-3)) calc(var(--safe-r) + var(--sp-4)) calc(var(--safe-b) + var(--sp-3)) calc(var(--safe-l) + var(--sp-4));
 }
 

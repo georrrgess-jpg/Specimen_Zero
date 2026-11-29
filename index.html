@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#101B29">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="description" content="Specimen Zero — orbital quarantine tower defense.">
+  <title>Specimen Zero</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M12 4h40l8 8v40l-8 8H12l-8-8V12z' fill='%23101B29' stroke='%2354E4FF' stroke-width='4'/%3E%3Cpath d='M18 20h26l-20 24h22' fill='none' stroke='%23F2F6FA' stroke-width='7' stroke-linejoin='bevel'/%3E%3C/svg%3E">
+  <link rel="preload" href="assets/fonts/chakra-petch-latin-700-italic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/rajdhani-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/ui.css">
+  <link rel="stylesheet" href="css/hud.css">
+  <link rel="stylesheet" href="css/screens.css">
+</head>
+<body>
+  <main id="app" aria-live="polite"></main>
+  <div id="rotate" role="alertdialog" aria-labelledby="rotate-title">
+    <div>
+      <div class="phone" aria-hidden="true"></div>
+      <h2 id="rotate-title" class="display">Rotate your device</h2>
+      <p>Specimen Zero plays in landscape.</p>
+    </div>
+  </div>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

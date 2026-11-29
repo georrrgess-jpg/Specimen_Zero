@@ -1,12 +1,18 @@
 // Fallback board view (SVG + sprite overlay). The RENDER lane's canvas replaces this inside #board-host;
 // it exists so the gallery/screenshots show composition and so a match stays playable before render lands.
-// Uses the same projection the handoff fixes: x * TILE, y * TILE * 0.80.
+// Same projection as src/render/layout.js: one uniform scale, 16x9 tiles == the 16:9 arena backdrop.
 
-import { sprite } from './assets.js';
+import { sprite, cosmeticVariant, firstAvailable } from './assets.js';
+
+const sceneCache = new Map();
+function resolveScene(name) {
+  if (!sceneCache.has(name)) sceneCache.set(name, firstAvailable([`assets/scenes/${name}.webp`, `assets/scenes/${name}.png`]));
+  return sceneCache.get(name);
+}
 import { routePoints } from './minimap.js';
 
 const NS = 'http://www.w3.org/2000/svg';
-const SQ = 0.8;
+export const SQ = 1;
 const s = (tag, attrs) => {
   const e = document.createElementNS(NS, tag);
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
@@ -70,6 +76,11 @@ export class BoardPreview {
     // back wall band
     svg.append(s('rect', { x: 0, y: 0, width: W, height: 0.75, fill: '#263548' }));
     svg.append(s('rect', { x: 0, y: 0.7, width: W, height: 0.06, fill: '#54E4FF', opacity: 0.25 }));
+    // arena backdrop art (route-free) when available
+    const theme = this.route.theme || this.route.id;
+    const art = s('image', { x: 0, y: 0, width: W, height: H, preserveAspectRatio: 'xMidYMid slice' });
+    resolveScene(`arenas/${theme}`).then((url) => url && art.setAttribute('href', url));
+    svg.append(art);
 
     const pts = routePoints(this.route).map((p) => ({ x: p.x, y: p.y * SQ }));
     const d = 'M' + pts.map((p) => `${p.x} ${p.y}`).join(' L');
@@ -118,7 +129,7 @@ export class BoardPreview {
         el.type = 'button';
         el.className = 'bp-tower';
         el.setAttribute('aria-label', `${t.towerId} tower`);
-        el.append(sprite('tower', t.towerId, { variant: ui.equipped?.[t.towerId] ? 'glacier_finish' : undefined }));
+        el.append(sprite('tower', t.towerId, { variant: cosmeticVariant(t.towerId, ui.equipped?.[t.towerId]) }));
         if (this.onTower) el.addEventListener('click', () => this.onTower(t.uid));
         this.layer.append(el);
         this.sprites.set(key, el);

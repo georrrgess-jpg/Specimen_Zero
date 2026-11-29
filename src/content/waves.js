@@ -27,3 +27,9 @@ export const WAVE_SETS = {
 export function getWaveSet(id) {
   return WAVE_SETS[id] || null;
 }
+
+/** Data-only extension point (Phase 3 / tests). */
+export function registerWaveSet(id, waves) {
+  WAVE_SETS[id] = waves;
+  return waves;
+}

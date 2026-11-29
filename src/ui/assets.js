@@ -12,19 +12,20 @@ const ALIASES = {
   seismic_mortar: ['seismic_mortar', 'mortar'],
   // creatures
   skitter: ['skitter'],
-  hull_crawler: ['hull_crawler', 'crawler', 'hullcrawler'],
+  hull_crawler: ['crawler', 'hull_crawler'],
   crawler: ['crawler', 'hull_crawler'],
   splitjaw: ['splitjaw'],
   splitjaw_offspring: ['splitjaw_offspring', 'offspring', 'splitjaw_spawn'],
   offspring: ['offspring', 'splitjaw_offspring'],
-  breach_titan: ['breach_titan', 'titan'],
-  titan: ['titan', 'breach_titan'],
+  breach_titan: ['titan_closed', 'breach_titan', 'titan'],
+  titan: ['titan_closed', 'breach_titan'],
+  breach_titan_open: ['titan_open'],
 };
 
 const DIRS = {
   tower: ['assets/towers/'],
   creature: ['assets/creatures/'],
-  portrait: ['assets/creatures/', 'assets/scenes/'],
+  portrait: ['assets/creatures/'],
 };
 
 const resolved = new Map(); // key -> Promise<string|null>
@@ -46,20 +47,28 @@ export async function firstAvailable(urls) {
   return null;
 }
 
+const HERO = { breach_titan: 'titan', hull_crawler: 'crawler' };
+
 function candidates(kind, id, variant) {
   const names = ALIASES[id] || [id];
   const out = [];
-  for (const dir of DIRS[kind] || [`assets/${kind}/`]) {
-    for (const n of names) {
+  for (const ext of ['png', 'webp']) {
+    for (const dir of DIRS[kind] || [`assets/${kind}/`]) {
       if (variant) {
-        out.push(`${dir}${n}_${variant}.png`, `${dir}${n}_${variant}.webp`, `${dir}${n}-${variant}.png`);
+        for (const n of names) out.push(`${dir}${n}_${variant}.${ext}`);
+      } else if (kind === 'portrait') {
+        out.push(`${dir}${HERO[id] || id}_hero.${ext}`);
       } else {
-        if (kind === 'portrait') out.push(`${dir}${n}_portrait.png`, `${dir}${n}_portrait.webp`);
-        out.push(`${dir}${n}.png`, `${dir}${n}.webp`);
+        for (const n of names) out.push(`${dir}${n}.${ext}`);
       }
     }
   }
   return out;
+}
+
+/** Equipped cosmetic id ('cryo_glacier_finish') -> sprite variant suffix ('glacier_finish'). */
+export function cosmeticVariant(towerId, cosmeticId) {
+  return cosmeticId ? String(cosmeticId).replace(`${towerId}_`, '') : undefined;
 }
 
 export function resolveArt(kind, id, variant) {
@@ -126,7 +135,7 @@ export function applyScene(el, name) {
   }
   resolved.get(key).then((url) => {
     if (url) {
-      el.style.setProperty('--scene', `url("${url}")`);
+      el.style.setProperty('--scene', `url("${new URL(url, document.baseURI).href}")`);
       el.classList.add('has-art');
     }
   });

@@ -22,7 +22,9 @@ import { createMatch, Match, createTestBay, TICK_RATE, DT,
 
 ```js
 const m = createMatch({ missionId: 'bay_2' });        // solo (1 board)
-// options: { missionId, mode:'solo'|'duel', matchId?, seed? }
+// options: { missionId, mode:'solo'|'duel', matchId?, lives?, budget?, hpScale? }
+//   matchId = idempotency key for saving (default: random); a rematch must create a new match.
+//   lives/budget/hpScale override mission data (tests, tuning).
 m.step(dtSeconds, speed = 1);   // accumulates real time, runs whole ticks (max 12 per call); returns ticks run
 m.tick();                       // exactly one tick
 m.view();                       // render/HUD view (section 3) — fresh plain object each call
@@ -56,7 +58,9 @@ fails with a reason (`pad_occupied`, `already_upgraded`, `wrong_phase`, `already
 | `skipContract({ board=0 })` | `{ ok }` | `no_offer`, `already_answered` |
 | `sendCreatures({ board=0, sendId })` duel only (`skitter_pack`, `crawler_send`) | `{ ok, credits, eta }` | `wrong_mode`, `wrong_phase`, `window_closed`, `cooldown`, `insufficient_funds`, `unknown_send` |
 | `spawnPack({ board=0, type, count })` testbay only | `{ ok }` | `wrong_mode`, `unknown_creature` |
-| `resetTestBay()` testbay/practice only | `{ ok }` | `wrong_mode` |
+| `spawnPreset()` testbay only | `{ ok }` | `wrong_mode` |
+| `resetTestBay()` testbay/practice only (Reset button) | `{ ok }` | `wrong_mode` |
+| `debugSpawn({ board, type, dist, origin, wave, hp, frozen, thawImmune })` **tests/dev only** | `{ ok, uid }` | `unknown_creature` |
 
 All successful actions are appended to `m.state.actionLog` as `{ tick, name, args }`; `replayActions(log, opts)` rebuilds an identical match.
 
@@ -168,6 +172,10 @@ Helpers (`src/sim/route.js`, re-exported from `routes.js` and `index.js`):
 
 ## 8. Rules summary (authoritative numbers in `src/content/`)
 
+Wave clock: a spawn entry due at `t` s enters on the first tick that starts at ≥ t (tick 1 of a wave starts at 0 s).
+Groups open at `RULES.groupOffsets` (0/8/16/24 s), creatures 0.6 s apart. A send accepted at wave time T
+enters at T + 3 s. Splits enter on the tick after the death.
+
 Tick order per board: spawns (queued splits first, then scheduled/sent entries) → statuses
 (freeze/thaw timers, quake timers, Cryo contact & freeze progress, slow) → movement (+ Titan core) →
 damage (mortar impacts, then towers in placement order) → **lethal hits resolve before leaks** →
@@ -179,4 +187,30 @@ leaks → per-board settlement check → match outcome check across all boards �
 - Slow: strongest of chill (30% × creature.chillMultiplier) and quake (20%); frozen = 0 speed.
 - Damage = base × (1 − armor × (1 − pierce)) × (Titan core closed ? 0.25 : 1). Piercing halves armor only.
 - Splitjaw: on death, two offspring at its route position on the **next** tick unless frozen at death.
-- Economy: one wallet; +80 after each wave that leads to another wave; contract +30 paid in that settlement.
+- Economy: one wallet; +80 after each wave that leads to another wave; contract +30 paid in that settlement
+  (also on the final wave, though nothing is left to buy).
+- Contracts count only `origin:'scheduled'` creatures of that wave (`send`, `split`, `spawned` never count).
+  `kill_before_flag` requires path position strictly `< flagAt × length`.
+- Mastery feats (`featProgress`) and `speciesSeen` are emitted only in real modes (solo/duel).
+- HP of every spawned creature = `creature.hp × mission.threat.hpScale` (see §9).
+
+## 9. Balance notes (Specimen Bay)
+
+Measured headless with `runPlan` over 40 generated "sensible" Cryo+Bolt+Mortar build orders (spend everything,
+upgrade as credits allow) plus weak builds; 10 s decision pause per intermission:
+
+| mission | hpScale | lives | sensible builds | weak (Cryo+Bolt only / 1–2 Bolts) | Titan killed | length |
+|---|---|---|---|---|---|---|
+| bay_1 training | 1.0 | 20 | all win | single Bolt wins | — | ~2.5 min |
+| bay_2 full | 2.0 | 20 | 40/40 win, median ~10 lives left | lose at waves 4–8 | 9/40 | 5.6–6.3 min |
+| bay_3 finale | 2.0 | 12 | 34/40 win, mostly 1–2 lives left | lose at waves 3–7 | 9/40 | 5.6–6.3 min |
+
+At brief HP (hpScale 1.0) every sensible bay_2 build is flawless and kills the Titan, so creature HP is doubled
+per mission instead of editing the brief's creature table. Known degenerate line: stacking Bolt Arrays on
+central pads (range 5.2 sees 20–28 of the 32 route tiles) stays flawless even at 2.0 — consider a Bolt range or cost change.
+
+## 10. Testing
+
+`npm test` (= `node --test tests/sim/`, which resolves to `tests/sim/index.js` and loads every `*.test.js`).
+`runPlan(match, { build:[...], contracts:{3:'A'} }, { pause, until, onTick })` in `autoplay.js` is the scripted
+player used by the tests and balance sweeps.

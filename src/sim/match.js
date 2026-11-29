@@ -91,6 +91,7 @@ function initState(opts = {}) {
     waveSetId,
     totalWaves: waves ? waves.length : 0,
     presetId: opts.presetId || null,
+    hpScale: opts.hpScale ?? (mission && mission.threat && mission.threat.hpScale) ?? 1,
     seed: opts.seed ?? 1,
     tick: 0,
     waveTick: 0,
@@ -304,12 +305,28 @@ export class Match {
     if (!CREATURES[type]) return { ok: false, reason: 'unknown_creature' };
     const b = this._board(board);
     const time = s.waveTick * DT;
-    const start = Math.max(time + DT, b.pending.length ? b.pending[b.pending.length - 1].at + RULES.packSpacing : 0);
+    const start = Math.max(time, b.pending.length ? b.pending[b.pending.length - 1].at + RULES.packSpacing : 0);
     for (let k = 0; k < count; k++) {
       b.pending.push({ at: start + k * RULES.packSpacing, type, origin: 'spawned', wave: 0, group: 0, idx: k, count });
     }
     this._log('spawnPack', { board, type, count });
     return { ok: true };
+  }
+
+  /**
+   * Tests/dev tool: place one enemy directly on the route. Allowed in any running phase.
+   * opts: { board, type, dist, origin='spawned', wave=current, hp, frozen, thawImmune }
+   */
+  debugSpawn({ board = 0, type, dist = 0, origin = 'spawned', wave, hp, frozen, thawImmune } = {}) {
+    if (!CREATURES[type]) return { ok: false, reason: 'unknown_creature' };
+    const b = this._board(board);
+    if (!b) return { ok: false, reason: 'bad_board' };
+    const e = this._spawnEnemy(b, type, origin, Math.min(this._L, Math.max(0, dist)), wave ?? this.s.wave, null);
+    if (hp !== undefined) { e.hp = hp; e.maxHp = Math.max(e.maxHp, hp); }
+    if (frozen) { e.frozen = frozen; e.freezeDur = frozen; }
+    if (thawImmune) e.thawImmune = thawImmune;
+    this._log('debugSpawn', { board, type, dist, origin, wave, hp, frozen, thawImmune });
+    return { ok: true, uid: e.uid };
   }
 
   /** Test Bay: spawn the preset's packs. */
@@ -449,7 +466,7 @@ export class Match {
     const s = this.s;
     if (FINAL_PHASES.has(s.phase)) return;
     s.tick += 1;
-    for (const b of s.boards) if (b.sendCooldown > 0) b.sendCooldown = Math.max(0, b.sendCooldown - DT);
+    for (const b of s.boards) if (b.sendCooldown > 0) b.sendCooldown = b.sendCooldown - DT <= EPS ? 0 : b.sendCooldown - DT;
 
     if (s.phase === 'deploy' || s.phase === 'intermission') {
       if (s.phaseTimer !== null) {
@@ -502,8 +519,8 @@ export class Match {
       wave,
       dist,
       x: p.x, y: p.y, prevX: p.x, prevY: p.y, angle: p.angle,
-      hp: def.hp,
-      maxHp: def.hp,
+      hp: def.hp * s.hpScale,
+      maxHp: def.hp * s.hpScale,
       alive: true,
       frozen: 0,
       freezeDur: 0,
@@ -551,7 +568,7 @@ export class Match {
     const s = this.s;
     const route = this._route;
     const L = this._L;
-    const time = s.waveTick * DT;
+    const time = (s.waveTick - 1) * DT; // wave clock at the start of this tick (first tick = 0 s)
 
     // 1. Spawns: queued splits (from last tick) then due entries.
     if (b.splits.length) {

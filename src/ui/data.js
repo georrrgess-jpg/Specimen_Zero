@@ -58,7 +58,7 @@ function normalizeSectors(sectors, missions) {
   return list.map((s) => ({
     id: s.id,
     name: s.name,
-    routeId: s.routeId || s.route || missions[s.missions?.[0]]?.routeId || missions[s.missions?.[0]]?.route,
+    routeId: s.routeId || s.route || missions[s.missions?.[0]]?.routeId || missions[s.missions?.[0]]?.route || s.id,
     missions: s.missions || Object.values(missions).filter((m) => (m.sector || m.sectorId) === s.id).map((m) => m.id),
   }));
 }
@@ -175,4 +175,13 @@ export function resetSave() {
 export function applySettings(s) {
   document.documentElement.classList.toggle('reduced-flash', !!s.reducedFlash);
   window.dispatchEvent(new CustomEvent('sz:settings', { detail: { ...s } }));
+}
+
+/** Persist a finished real match once (save.js dedupes by resultId). Practice/Test Bay results are ignored. */
+export function applyMatchResult(result) {
+  if (Data.mock || !result || result.practice) return null;
+  let out = null;
+  try { out = (Data.save?.applyMatchResult || Data.save?.applyResult)?.(result) ?? null; } catch (e) { console.warn('save failed', e); }
+  invalidateProgress();
+  return out;
 }

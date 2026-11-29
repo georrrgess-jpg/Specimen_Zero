@@ -95,6 +95,7 @@ export function validateContent() {
         if (n < ch.count) err(`mission ${m.id}: wave ${wave} has ${n} ${ch.creature}, contract ${ch.id} needs ${ch.count}`);
       }
     }
+    if (m.threat && !(m.threat.hpScale > 0)) err(`mission ${m.id}: threat.hpScale must be > 0`);
     const o = m.objective;
     if (!o || !OBJECTIVE_KINDS.has(o.kind)) err(`mission ${m.id}: bad objective`);
     else if (o.creature && !CREATURES[o.creature]) err(`mission ${m.id}: objective unknown creature`);

@@ -15,7 +15,7 @@
 
 import { h, clear, onTap, fmt } from './dom.js';
 import { icon, slashes } from './icons.js';
-import { sprite } from './assets.js';
+import { sprite, cosmeticVariant } from './assets.js';
 import { minimap } from './minimap.js';
 import { Data, UPPER, BRANCH_SHORT, creature as creatureDef } from './data.js';
 
@@ -136,7 +136,7 @@ export class Hud {
         type: 'button', 'aria-pressed': String(sel), disabled: ended,
         'aria-label': `${t.name}, ${t.cost} credits${poor ? ', not enough credits' : ''}`, dataset: { tower: id },
       },
-      h('span.bc-art', sprite('tower', id, { variant: this.ui.equipped?.[id] ? 'glacier_finish' : undefined })),
+      h('span.bc-art', sprite('tower', id, { variant: cosmeticVariant(id, this.ui.equipped?.[id]) })),
       h('span.bc-name.display', UPPER(t.name)),
       h('span.bc-price', icon('coin'), String(t.cost)));
       onTap(card, () => {
@@ -198,7 +198,7 @@ export class Hud {
     const out = [];
     if (practice) out.push(h('div.cf.header-plate.rail-head.display', 'Scenario'), h('div.rail-sub.label.t-amber', `Failed wave ${view.wave?.current ?? ''}`));
     out.push(h('div.cf.panel.cyan.next-wave',
-      h('h2.panel-title', pre ? 'Next wave' : 'Incoming'),
+      h('h2.panel-title', 'Next wave'),
       counts.size
         ? h('div.nw-list', [...counts].map(([type, n], i) => h(`div.nw-item${i === 0 ? '.lead' : ''}`,
           h('span.nw-art', sprite('creature', type)), h('span.nw-n.display', `×${n}`))))
@@ -247,7 +247,7 @@ export class Hud {
     const def = Data.towers[tw.towerId];
     const close = h('button.cf.icon-btn.pane-close', { type: 'button', 'aria-label': 'Close tower panel' }, icon('close'));
     onTap(close, () => this.emit('onCloseTower'));
-    const head = h('div.cf.panel.cyan.up-headpanel', h('div.up-head', h('span.up-art', sprite('tower', tw.towerId, { variant: this.ui.equipped?.[tw.towerId] ? 'glacier_finish' : undefined })), h('span.display.up-name', UPPER(def.name))), close);
+    const head = h('div.cf.panel.cyan.up-headpanel', h('div.up-head', h('span.up-art', sprite('tower', tw.towerId, { variant: cosmeticVariant(tw.towerId, this.ui.equipped?.[tw.towerId]) })), h('span.display.up-name', UPPER(def.name))), close);
     if (tw.branch) {
       const br = def.branches?.[tw.branch] || { name: shortBranch(tw.branch) };
       return [head, h('div.cf.panel.cyan.branch.installed',

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Specimen Zero — render harness</title>
+<link rel="stylesheet" href="css/tokens.css">
+<style>
+  html, body { margin: 0; height: 100%; background: #0B131E; color: #DDE6F0; overflow: hidden;
+    font-family: 'SZ UI', Rajdhani, system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
+  #board-host { position: fixed; inset: 0; }
+  /* HUD stubs: same footprint as css/tokens.css (--top-h, --tray-h, --rail-w); they OVERLAY the board art */
+  #hud-top { position: fixed; left: 0; right: 0; top: 0; height: calc(var(--top-h) + var(--safe-t)); padding-top: var(--safe-t);
+    display: flex; align-items: center; gap: 1.2rem; padding-left: calc(var(--safe-l) + 0.8rem); box-sizing: border-box;
+    background: linear-gradient(180deg, rgba(19,32,47,0.96), rgba(12,22,34,0.88)); border-bottom: 1px solid rgba(84,228,255,0.35); z-index: 3; }
+  #hud-top b { font-family: 'SZ Display', Impact, sans-serif; font-style: italic; font-size: 1.25rem; letter-spacing: 0.02em; }
+  #hud-top .t { font-family: 'SZ Display', Impact, sans-serif; font-style: italic; font-size: 1.05rem; }
+  #hud-top .perf { margin-left: auto; margin-right: calc(var(--rail-w) + var(--safe-r) + 0.5rem); font-size: 0.8rem; opacity: 0.7; }
+  #hud-tray { position: fixed; left: 0; bottom: 0; right: calc(var(--rail-w) + var(--safe-r)); height: calc(var(--tray-h) + var(--safe-b)); padding-bottom: var(--safe-b);
+    box-sizing: border-box; display: flex; justify-content: center; align-items: center; gap: 0.6rem; z-index: 3;
+    background: linear-gradient(180deg, rgba(12,21,33,0.55), rgba(11,20,32,0.92) 40%); border-top: 1px solid rgba(67,87,109,0.8); }
+  .card { height: calc(var(--tray-h) - 14px); min-width: 7.5rem; display: flex; align-items: center; gap: 0.4rem; padding: 0 0.7rem;
+    border: 2px solid #2E6B80; background: #0E1B29; color: #fff; font-family: 'SZ Display', Impact, sans-serif; font-style: italic; font-weight: 700;
+    font-size: 1rem; clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); cursor: pointer; }
+  .card img { height: 80%; }
+  .card small { color: #FFBA49; font-size: 0.8rem; }
+  .card.on { border-color: #54E4FF; background: #123247; box-shadow: inset 0 0 12px rgba(84,228,255,0.5); }
+  #hud-rail { position: fixed; top: calc(var(--top-h) + var(--safe-t)); right: 0; bottom: 0; width: calc(var(--rail-w) + var(--safe-r)); padding-right: var(--safe-r);
+    box-sizing: border-box; background: linear-gradient(180deg, #111C2A, #0B1420); border-left: 2px solid #2A3A4C; z-index: 3;
+    display: flex; flex-direction: column; gap: 0.35rem; padding: 0.5rem; overflow: auto; font-size: 0.85rem; }
+  #hud-rail button { font: inherit; font-weight: 700; color: #DDE6F0; background: #16263A; border: 1px solid #2E4A63; padding: 0.35rem; cursor: pointer; }
+  #hud-rail button.hot { border-color: #FFBA49; color: #FFBA49; }
+  #hud-rail .row { display: flex; gap: 0.3rem; } #hud-rail .row > * { flex: 1; }
+  #hud-rail h4 { margin: 0.2rem 0 0; font-family: 'SZ Display', Impact, sans-serif; font-style: italic; color: #54E4FF; }
+  #log { font-size: 0.72rem; opacity: 0.75; white-space: pre-wrap; }
+  html.nohud #hud-top, html.nohud #hud-tray, html.nohud #hud-rail { display: none; }
+</style>
+</head>
+<body>
+<div id="board-host"></div>
+<header id="hud-top"><b>SPECIMEN ZERO</b><span class="t" id="t-wave">WAVE 0/8</span><span class="t" id="t-lives">♥ 20/20</span><span class="t" id="t-cred">◈ 240</span><span class="perf" id="t-perf"></span></header>
+<nav id="hud-tray"></nav>
+<aside id="hud-rail"></aside>
+<script type="module" src="src/render/dev.js"></script>
+</body>
+</html>
