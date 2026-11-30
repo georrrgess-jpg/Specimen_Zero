@@ -91,7 +91,7 @@ export class BoardInput {
       let d = Math.hypot(w.x - pad.x, w.y - pad.y);
       if (pad.towerUid != null) { // tower body rises ~1.3 tiles above its pad: tap anywhere on it
         const dy = w.y - pad.y;
-        if (dy < 0 && dy > -1.7 && Math.abs(w.x - pad.x) < 0.75) d = Math.min(d, Math.abs(w.x - pad.x) * 0.8);
+        if (dy < 0 && dy > -2.0 && Math.abs(w.x - pad.x) < 0.85) d = Math.min(d, Math.abs(w.x - pad.x) * 0.8);
       }
       if (d <= rad && (!best || d < best.dist)) best = { pad, dist: d };
     }

@@ -10,7 +10,7 @@
 //            maxDpr, autoResize (ResizeObserver, default true), laneDashes:'edges'|'center',
 //            splitCallout (default true), autoDpr (drop to 1.5 when slow, default true) }
 
-import { computeLayout, measureHud, readSafeInsets, routeIntrusions, MAX_DPR, WEAK_DPR } from './layout.js';
+import { computeLayout, measureHud, readSafeInsets, routeIntrusions, gateCover, MAX_DPR, WEAK_DPR } from './layout.js';
 import { Fx, drawFx, C } from './fx.js';
 import { PROP_FOR_LANDMARK } from './assets.js';
 import { getRoute } from '../content/routes.js';
@@ -21,7 +21,7 @@ const DT = 1 / 30;
 const PAD_W = 1.2;                 // tiles: drawn pad width (tower art pad = 50% of sprite)
 // tiles: tower sprite canvas side. ×1.2 over the pad-matched size so the three silhouettes read at phone size
 // (art book p.4: tower bases ≈1.5 tiles); hit-tests still use the pad.
-const TOWER_SPRITE = PAD_W * 2.4;
+const TOWER_SPRITE = PAD_W * 2.8;
 const COL = {
   lane: '#BFCBD9', laneHi: '#DCE4EE', laneLo: '#9AA8B9', edge: '#1A2431', rim: '#6F7E91',
   cyan: '#54E4FF', amber: '#FFBA49', violet: '#9B6BE8', lime: '#B5F23D', navy: '#0C1622', hud: '#101B29',
@@ -29,15 +29,15 @@ const COL = {
 };
 // sprite canvas side (tiles), feet anchor y (fraction), hp bar width (tiles)
 const CREATURE_DRAW = {
-  skitter: { size: 1.55, foot: 0.8, bar: 0.6, shell: 'ice_shell_small', shellW: 1.3 },
-  splitjaw_offspring: { size: 1.45, foot: 0.8, bar: 0.5, shell: 'ice_shell_small', shellW: 1.22 },
-  splitjaw: { size: 2.2, foot: 0.8, bar: 0.8, shell: 'ice_shell', shellW: 2.08 },
-  hull_crawler: { size: 2.15, foot: 0.8, bar: 0.9, shell: 'ice_shell', shellW: 2.03 },
-  breach_titan: { size: 3.9, foot: 0.81, bar: 1.5, shell: null, shellW: 0 },
+  skitter: { size: 1.75, foot: 0.8, bar: 0.6, shell: 'ice_shell_small', shellW: 1.45 },
+  splitjaw_offspring: { size: 1.6, foot: 0.8, bar: 0.5, shell: 'ice_shell_small', shellW: 1.35 },
+  splitjaw: { size: 2.5, foot: 0.8, bar: 0.8, shell: 'ice_shell', shellW: 2.35 },
+  hull_crawler: { size: 2.45, foot: 0.8, bar: 0.9, shell: 'ice_shell', shellW: 2.3 },
+  breach_titan: { size: 4.7, foot: 0.81, bar: 1.5, shell: null, shellW: 0 },
 };
 // muzzle offsets from pad centre (tiles) when facing right
 const MUZZLE = {
-  cryo: { x: 1.06, y: -1.03 }, bolt: { x: 0.94, y: -0.89 }, mortar: { x: 0.38, y: -1.7 },
+  cryo: { x: 1.23, y: -1.2 }, bolt: { x: 1.1, y: -1.04 }, mortar: { x: 0.45, y: -1.98 },
 };
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -155,7 +155,7 @@ export class BoardRenderer {
       };
     }
     const dpr = typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1;
-    this.layout = computeLayout({ vw, vh, dpr, insets, board, hud, maxDpr: this.dprCap });
+    this.layout = computeLayout({ vw, vh, dpr, insets, board, hud, maxDpr: this.dprCap, playableW: this.opt.playableW || null });
     if (c.width !== this.layout.pxW || c.height !== this.layout.pxH) { c.width = this.layout.pxW; c.height = this.layout.pxH; }
     this._staticKey = '';
     this._checkIntrusions();
@@ -202,6 +202,8 @@ export class BoardRenderer {
 
   /** Report of route segments under HUD overlay zones (see layout.routeIntrusions). */
   get intrusions() { return this._intrusions || []; }
+  /** Gate art hidden under the top strip (tiles), per gate. */
+  get gateCover() { return this.layout && this.route ? gateCover(this.layout, this.route) : []; }
 
   // ------------------------------------------------------------------ internals
   _board() { return this.view?.boards?.[this.boardIndex] || this.view?.boards?.[0] || null; }
@@ -249,14 +251,15 @@ export class BoardRenderer {
         const tf = this._towerFx(ev.uid, ev.x, ev.y);
         tf.placedAt = this.time;
         fx.burst('ring', ev.x, ev.y, { color: COL.cyan, r0: 0.3, r1: 0.95, dur: 0.35 });
-        fx.emit(4, C.DUST, ev.x, ev.y, { n: 10, speed: 2.2, up: 0.6, life: 0.35, size: 0.07, grav: 3 });
+        fx.burst('ring', ev.x, ev.y + 0.05, { color: 'rgba(200,210,220,0.8)', r0: 0.5, r1: 1.4, dur: 0.3 }); // dust ring on landing
+        fx.emit(4, C.DUST, ev.x, ev.y, { n: 14, speed: 2.6, up: 0.5, life: 0.35, size: 0.08, grav: 3 });
         this._float(`-${ev.cost}`, ev.x, ev.y - 1.2, COL.amber, 0.8);
         break;
       }
       case 'towerUpgraded': {
         const t = this._board()?.towers.find((q) => q.uid === ev.uid) || this.match?.state?.boards?.[this.boardIndex]?.towers.find((q) => q.uid === ev.uid);
         const x = t?.x ?? 0, y = t?.y ?? 0;
-        const tf = this._towerFx(ev.uid, x, y); tf.placedAt = this.time;
+        const tf = this._towerFx(ev.uid, x, y); tf.placedAt = this.time; tf.flashAt = this.time;
         fx.burst('ring', x, y, { color: COL.cyan, r0: 0.2, r1: 1.2, dur: 0.45 });
         fx.emit(1, C.CYAN, x, y - 0.5, { n: 14, speed: 1.2, up: 2.5, life: 0.6, size: 0.06, grav: 1 });
         if (ev.cost) this._float(`-${ev.cost}`, x, y - 1.3, COL.amber, 0.8);
@@ -573,7 +576,7 @@ export class BoardRenderer {
     const draw = (end, exit) => {
       const name = gateFor(end.label, exit);
       const src = lm.find((q) => q.type === name || (exit ? q.type.startsWith('gate_evac') : q.type === 'gate_quarantine' || q.type === 'gate_arrivals'));
-      const w = (src?.w || (exit ? 1.6 : 1.6)) * 1.15;
+      const w = (src?.w || 1.6) * 1.7; // art book p.4: gates ≈ 2.7 tiles wide
       const key = this.assets?.prop(name);
       const img = key && this.assets.scaled(key, w * this.px);
       if (!img) return;
@@ -644,6 +647,12 @@ export class BoardRenderer {
     ctx.drawImage(this.staticLayer, sx, sy);
     const b = this._board();
     if (!b) return;
+    // Breach Titan footsteps: a small periodic camera thump while it walks (lighter with reduced flash)
+    const titan = b.enemies.find((e) => e.type === 'breach_titan' && !e.frozen);
+    if (titan) {
+      this._stepAcc = (this._stepAcc || 0) + dt;
+      if (this._stepAcc > 0.62) { this._stepAcc = 0; this.fx.shake(this.opt.reducedFlash ? 0.015 : 0.04); }
+    }
     this._worldTransform(ctx);
     this._drawLaneOverlays(ctx, b);
     this._drawPads(ctx, b);
@@ -798,6 +807,17 @@ export class BoardRenderer {
     if (since < 0.28) { const k = since / 0.28; dy = -(1 - k) * (1 - k) * 0.6; squash = k < 0.6 ? 1 : 1 - Math.sin((k - 0.6) / 0.4 * Math.PI) * 0.08; }
     squash -= tf.recoil * 0.05;
     this._drawTowerSprite(ctx, t.towerId, t.branch, t.x, t.y + dy, tf.facing, tf.recoil, 1, squash);
+    // upgrade flash: brief white overlay of the new silhouette (skipped with reduced flash)
+    const fl = this.time - (tf.flashAt ?? -9);
+    if (fl < 0.22 && !this.opt.reducedFlash) {
+      const key = this._towerKey(t.towerId, t.branch);
+      const img = key && this.assets.tinted?.(key, TOWER_SPRITE * this.px, '#FFFFFF', 0.85);
+      if (img) {
+        const S = TOWER_SPRITE;
+        ctx.save(); ctx.globalAlpha = 0.85 * (1 - fl / 0.22); ctx.translate(t.x, t.y); ctx.scale(tf.facing, 1);
+        ctx.drawImage(img, -S * 0.5, -S * 0.72, S, S); ctx.restore();
+      }
+    }
     // idle emissive pulse (tiny), cryo canister glow while spraying
     if (t.towerId === 'cryo' && t.targets?.length) {
       const m = this._muzzle('cryo', t.x, t.y, tf.facing);
@@ -1054,7 +1074,8 @@ export class BoardRenderer {
     if (e.coreOpen) {
       const tw = 1.7, tx = px + pw / 2 - tw / 2, ty = py - tagH - 0.06;
       chamfer(tx, ty, tw, tagH, 0.12);
-      ctx.fillStyle = '#1A1408'; ctx.fill(); ctx.strokeStyle = COL.amber; ctx.lineWidth = 0.04; ctx.stroke();
+      const pul = this.opt.reducedFlash ? 0 : 0.5 + 0.5 * Math.sin(this.time * 9);
+      ctx.fillStyle = `rgba(${26 + 60 * pul | 0},${20 + 30 * pul | 0},8,1)`; ctx.fill(); ctx.strokeStyle = COL.amber; ctx.lineWidth = 0.04 + 0.03 * pul; ctx.stroke();
       ctx.fillStyle = COL.amber; ctx.font = font(0.21);
       ctx.fillText('⚠ CORE OPEN', tx + tw / 2, ty + tagH / 2 + 0.01, tw - 0.2);
       // leader line from the plate to the chest core

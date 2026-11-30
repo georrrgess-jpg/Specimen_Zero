@@ -1,0 +1,18 @@
+{
+  "appId": "com.specimenzero.game",
+  "appName": "Specimen Zero",
+  "webDir": "dist",
+  "backgroundColor": "#101B29",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#101B29",
+    "allowMixedContent": false
+  },
+  "ios": {
+    "backgroundColor": "#101B29",
+    "contentInset": "never",
+    "preferredContentMode": "mobile"
+  }
+}

@@ -3,13 +3,18 @@
 //
 //   const audio = createAudio({ sfx: 0.8, music: 0.4 });
 //   audio.play('place');  audio.handleEvent(ev);  audio.setVolumes({ sfx, music });
-//   audio.startAmbient(); audio.stopAmbient();
+//   audio.startAmbient(); audio.stopAmbient();          // procedural drone (fallback / legacy)
+//   audio.setMusicMode('menu'|'battle'|'boss'|'off');   // recorded loops (assets/audio), crossfaded.
+//     While a recorded loop is playing the drone is suppressed; if the files are missing or
+//     fail to decode the drone is used instead (when startAmbient() was requested).
 
 const LIMITS = { // min seconds between plays + max simultaneous voices per sound
   place: [0.05, 2], hiss: [0.12, 2], crack: [0.06, 3], zap: [0.05, 4], thud: [0.08, 3], boom: [0.1, 3],
   squelch: [0.08, 3], leak: [0.15, 2], horn: [1, 1], contract: [0.3, 1], upgrade: [0.2, 1], tick: [0.03, 3],
   coreOpen: [0.6, 1], footstep: [0.25, 2], win: [2, 1], lose: [2, 1], frostBurst: [0.1, 2], deny: [0.15, 1],
 };
+
+import { MusicPlayer } from './music.js';
 
 export function createAudio(opts = {}) {
   return new SynthAudio(opts);
@@ -23,9 +28,18 @@ class SynthAudio {
     this.last = {}; this.voices = {};
     this.ambient = null; this.wantAmbient = false;
     this.noiseBuf = null;
+    this.musicMode = 'off'; this.music = null; this.musicOn = false; this.unlocked = false;
     if (this.ok && autoUnlock) {
       const unlock = () => { this.unlock(); };
       for (const ev of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(ev, unlock, { capture: true, passive: true });
+      // don't keep playing when the app/tab is backgrounded (mobile WebView / PWA)
+      if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
+        try {
+          if (!this.ctx || !this.unlocked) return;
+          if (document.hidden) this.ctx.suspend().catch(() => {});
+          else this.ctx.resume().catch(() => {});
+        } catch { /* ignore */ }
+      });
     }
   }
 
@@ -56,7 +70,9 @@ class SynthAudio {
     try {
       const c = this._ensure();
       if (c && c.state === 'suspended') c.resume().catch(() => {});
-      if (this.wantAmbient && !this.ambient) this.startAmbient();
+      if (c) this.unlocked = true;
+      if (this.musicMode !== 'off') this._applyMusic();
+      else if (this.wantAmbient && !this.ambient) this.startAmbient();
     } catch { /* ignore */ }
   }
 
@@ -198,6 +214,7 @@ class SynthAudio {
   startAmbient() {
     this.wantAmbient = true;
     try {
+      if (this.musicOn) return; // recorded music is playing; the drone stays off
       const c = this._ensure();
       if (!c || this.ambient || c.state !== 'running') return;
       const g = c.createGain(); g.gain.value = 0.0001; g.connect(this.musicBus);
@@ -212,12 +229,42 @@ class SynthAudio {
 
   stopAmbient() {
     this.wantAmbient = false;
+    this._killDrone();
+  }
+
+  _killDrone() {
     try {
       if (!this.ambient || !this.ctx) return;
       const { g, oscs } = this.ambient; this.ambient = null;
       g.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.4);
       setTimeout(() => { for (const o of oscs) try { o.stop(); } catch { /* */ } }, 2000);
     } catch { /* ignore */ }
+  }
+
+  /**
+   * Select the recorded music loop: 'menu' | 'battle' | 'boss' | 'off'. Crossfades; safe to call
+   * repeatedly and before the first user gesture (it starts on unlock). Independent of
+   * startAmbient/stopAmbient. Returns a Promise<boolean> (true = a recorded loop is playing).
+   */
+  setMusicMode(mode) {
+    this.musicMode = ['menu', 'battle', 'boss'].includes(mode) ? mode : 'off';
+    if (!this.ok) return Promise.resolve(false);
+    if (!this.ctx) return Promise.resolve(false); // no gesture yet: unlock() applies it
+    return this._applyMusic();
+  }
+
+  _applyMusic() {
+    try {
+      if (!this.music) this.music = new MusicPlayer({ getCtx: () => this.ctx, getDest: () => this.musicBus });
+      const mode = this.musicMode;
+      return this.music.setMode(mode).then((ok) => {
+        if (mode !== this.musicMode) return ok; // superseded
+        this.musicOn = ok;
+        if (ok) this._killDrone();
+        else if (this.wantAmbient && !this.ambient) this.startAmbient(); // fallback / 'off'
+        return ok;
+      });
+    } catch { return Promise.resolve(false); }
   }
 
   /** Map sim events → sounds. `board` filters to the player's board (default 0). */

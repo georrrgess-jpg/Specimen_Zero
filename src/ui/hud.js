@@ -18,6 +18,7 @@ import { icon, slashes } from './icons.js';
 import { sprite, cosmeticVariant } from './assets.js';
 import { minimap } from './minimap.js';
 import { Data, UPPER, BRANCH_SHORT, creature as creatureDef } from './data.js';
+import { matchGeometry } from '../render/layout.js';
 
 const SEND_WINDOW = 24;
 const SEND_FROM_WAVE = 3;
@@ -44,6 +45,20 @@ export class Hud {
       this.tray = h('nav#hud-tray', { 'aria-label': 'Build towers' }),
       this.rail = h('aside#hud-rail', { 'aria-label': 'Context actions' }));
     container.append(this.root);
+    // board scale / rail width / side letterbox (render/layout.js matchGeometry, round-2 layout decision)
+    this.applyGeometry = () => {
+      const r = this.root, cs = getComputedStyle(r);
+      const W = r.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const H = r.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      if (W <= 0 || H <= 0) return;
+      const g = matchGeometry(W, H);
+      r.style.setProperty('--side', `${Math.floor(g.side)}px`);
+      r.style.setProperty('--rail-w', `${Math.ceil(g.rail)}px`);
+      r.style.setProperty('--tile', `${g.scale.toFixed(1)}px`);
+      this.geometry = g;
+    };
+    if (typeof ResizeObserver !== 'undefined') { this.ro = new ResizeObserver(this.applyGeometry); this.ro.observe(this.root); }
+    requestAnimationFrame(this.applyGeometry);
     return this;
   }
 
@@ -57,7 +72,7 @@ export class Hud {
     if (fn) fn(...args);
   }
 
-  destroy() { this.root?.remove(); }
+  destroy() { this.ro?.disconnect(); this.root?.remove(); }
 
   toast(text, kind = 'cyan') {
     const t = h(`div.cf.toast.${kind}`, { role: 'status' }, text);
@@ -76,7 +91,8 @@ export class Hud {
     this.root.dataset.mode = view.mode;
     this.root.dataset.phase = view.phase;
 
-    this.section('top', this.top, () => this.renderTop(view, b), [view.mode, view.phase, view.wave?.current, view.wave?.total, b.lives, b.maxLives, b.credits, view.boards[1]?.lives, ui.presetId]);
+    this.section('top', this.top, () => this.renderTop(view, b), [view.mode, view.phase, view.wave?.current, view.wave?.total, b.lives, b.maxLives, view.boards[1]?.lives, ui.presetId]);
+    this.tickCredits(b.credits);
     this.section('tray', this.tray, () => this.renderTray(view, b), [view.mode, view.phase, b.credits, ui.selectedCard, ui.deniedCard, ui.equipped]);
     const pane = this.pickPane(view, b, ui);
     this.root.dataset.pane = pane;
@@ -87,6 +103,38 @@ export class Hud {
       (this.seenToast ||= new Set()).add(t.id);
       this.toast(t.text, t.kind);
     }
+  }
+
+  /** Wallet tick-up/down toward the real balance (~0.35 s); the DOM label/aria always carry the real value. */
+  tickCredits(target) {
+    const now = performance.now();
+    const dt = Math.min(0.1, ((now - (this.lastTick || now)) / 1000));
+    this.lastTick = now;
+    if (this.shownCredits == null || Math.abs(target - this.shownCredits) > 2000) this.shownCredits = target;
+    const d = target - this.shownCredits;
+    this.shownCredits = Math.abs(d) < 0.5 ? target : this.shownCredits + d * Math.min(1, dt * 12);
+    if (this.creditNum) this.creditNum.textContent = fmt(Math.round(this.shownCredits));
+    if (this.creditPill && this.creditPill.dataset.credits !== String(target)) {
+      this.creditPill.dataset.credits = String(target);
+      this.creditPill.setAttribute('aria-label', `Credits ${fmt(target)}`);
+      this.creditPill.classList.remove('bump'); void this.creditPill.offsetWidth; this.creditPill.classList.add(d > 0 ? 'bump' : 'spend');
+    }
+  }
+
+  /** Big wave-start callout under the strip, e.g. "WAVE 3 · 2 SPLITJAWS" (1.4 s). */
+  banner(title, sub, kind = 'cyan') {
+    this.bannerEl?.remove();
+    this.bannerEl = h(`div.cf.wave-banner.${kind}`, { role: 'status' }, h('span.display.wb-title', title), sub ? h('span.display.wb-sub', sub) : null);
+    this.overlay.append(this.bannerEl);
+    const el = this.bannerEl;
+    setTimeout(() => el.remove(), 1500);
+  }
+
+  /** Brief screen-edge pulse for a life loss (hidden with reduced flash). */
+  pulse(kind = 'red') {
+    const v = this.vignette || (this.vignette = h('div.hit-vignette', { 'aria-hidden': 'true' }));
+    if (!v.isConnected) this.overlay.append(v);
+    v.className = `hit-vignette ${kind}`; void v.offsetWidth; v.classList.add('on');
   }
 
   section(key, el, render, data) {
@@ -105,7 +153,8 @@ export class Hud {
     const mark = h('div.cf.hud-mark', h('span.display', sector && sector.id !== 'specimen_bay' && view.mode !== 'testbay' ? sector.name : 'Specimen Zero'));
     const menu = h('button.cf.icon-btn.hud-menu', { type: 'button', 'aria-label': 'Pause menu' }, icon('pause'));
     onTap(menu, () => this.emit('onMenu'));
-    const credits = h('div.pill.credits', { 'aria-label': `Credits ${fmt(b.credits)}` }, icon('coin', 't-amber'), h('span', fmt(b.credits)));
+    this.creditNum = h('span.credit-num', fmt(Math.round(this.shownCredits ?? b.credits)));
+    const credits = this.creditPill = h('div.pill.credits', { 'aria-label': `Credits ${fmt(b.credits)}`, dataset: { credits: b.credits } }, icon('coin', 't-amber'), this.creditNum);
 
     if (view.mode === 'testbay') {
       return [mark, h('div.hud-title.display', 'Test Bay'), h('div.hud-sp'), credits, h('span.cf.tag', 'Practice'), menu];

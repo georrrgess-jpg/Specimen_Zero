@@ -4,7 +4,8 @@ export { BoardInput } from './input.js';
 export { Assets, towerFileKey } from './assets.js';
 export { createAudio } from './audio.js';
 export { Fx } from './fx.js';
-export { computeLayout, worldToScreen, screenToWorld, routeIntrusions, measureHud } from './layout.js';
+export { computeLayout, worldToScreen, screenToWorld, routeIntrusions, measureHud, matchGeometry, gateCover, PLAYABLE_W } from './layout.js';
+import { PLAYABLE_W } from './layout.js';
 
 import { BoardRenderer } from './board.js';
 import { BoardInput } from './input.js';
@@ -50,7 +51,7 @@ export function mountBoard(host, { match, getUi, onPadTap, onTowerTap, onEmptyTa
   const ui0 = getUi?.() || {};
   const bv = createBoardView(host, {
     match, boardIndex: ui0.boardIndex || 0,
-    options: { incomingLabel: false, ...(options || {}) },
+    options: { incomingLabel: false, playableW: PLAYABLE_W, ...(options || {}) },
     onPadTap, onTowerTap, onBackgroundTap: () => onEmptyTap?.(),
   });
   const { renderer, audio } = bv;

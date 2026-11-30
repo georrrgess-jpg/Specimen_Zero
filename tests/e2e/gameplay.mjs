@@ -13,6 +13,9 @@
 //   testbay  Test Bay spawn/place/reset leaves localStorage byte-identical
 //   perf     densest wave (bay_2 wave 7) frame time at 844x390 and 2340x1080 (speed 1)
 //   cosmetic earned Glacier Finish equips in Tower Mastery and is drawn in the match; pause-menu settings apply live
+//   sectors  hydro_1 and ext_1 full runs from the sector chart to a win
+//   duel     Vs Bot: setup timer, placement, Skitter send + cooldown, INCOMING, outcome, result once, rematch, back to deck
+//   pause    pause menu by touch: freeze, ≥44 px buttons, resume, retry
 //   layout   HUD/lane intrusions, safe areas, overflow, text size, touch target size at 4 viewports
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -116,6 +119,7 @@ async function playMatch(page, plan, { onPre, onCombat, maxMs = 240000 } = {}) {
         continue;
       }
       if (v2.pane === 'upgrade' || v2.pane === 'place') { await tap(page, '.pane-close', { timeout: 300 }); await tap(page, '.pane-place .btn-ghost', { timeout: 300 }); }
+      if (v2.mode === 'duel') { await sleep(150); continue; } // duel waves start on the phase timer
       await tap(page, '.start-wave', { timeout: 1500 });
       await waitFor(page, () => window.SZ.ctl.match.view().phase === 'combat' || window.SZ.ctl.match.view().outcome, null, 3000);
     } else {
@@ -381,6 +385,139 @@ if (want('cosmetic')) {
   await context.close();
 }
 
+/** A sensible plan for any route (best-covering pads first), decided from READ-only route data. */
+async function sensiblePlanFor(page, { noMortar = false } = {}) {
+  const pads = await page.evaluate(async () => {
+    const { coverage } = await import('/src/sim/index.js');
+    const r = window.SZ.ctl.renderer.route;
+    return r.pads.map((p) => ({ id: p.id, c: coverage(r, p.x, p.y, 5.2, 0.1) })).sort((a, b) => b.c - a.c).map((p) => p.id);
+  });
+  const third = noMortar ? 'bolt' : 'mortar';
+  return {
+    build: [
+      { padId: pads[0], towerId: 'cryo' }, { padId: pads[1], towerId: 'bolt' }, { padId: pads[2], towerId: third },
+      { upgrade: pads[0], branch: 'deep_freeze' }, { padId: pads[3], towerId: 'bolt' }, { upgrade: pads[1], branch: 'rapid' },
+      { padId: pads[4], towerId: 'cryo' }, { upgrade: pads[2], branch: noMortar ? 'piercing' : 'heavy_shell' }, { padId: pads[5], towerId: 'bolt' },
+      { upgrade: pads[3], branch: 'piercing' }, { padId: pads[6], towerId: 'bolt' }, { padId: pads[7], towerId: 'cryo' },
+    ],
+    contracts: { 3: 0, 6: 0 },
+  };
+}
+
+const SAVE_OPEN = (missions) => ({ v: 1, missions, log: {}, mastery: {}, cosmetics: { unlocked: [], equipped: {} }, settings: { sfx: 1, music: 0.6, reducedFlash: false }, appliedResults: ['seed'] });
+
+// ---- other sectors: full hydro_1 and ext_1 runs through the sector chart ------------------------------
+if (want('sectors')) {
+  const cleared = { cleared: true, stars: [true, false, false] };
+  for (const [sectorName, missionName, mid, seed] of [
+    ['Hydroponics', 'Overgrowth', 'hydro_1', { bay_1: cleared, bay_2: cleared, bay_3: cleared }],
+    ['Exterior Array', 'Cold Line', 'ext_1', { bay_1: cleared, bay_2: cleared, bay_3: cleared, hydro_1: cleared, hydro_2: cleared, hydro_3: cleared }],
+  ]) {
+    const { context, page } = await openPage(browser, { ...COMPACT, errors });
+    await boot(page, BASE, '?speed=12');
+    await page.evaluate(([k, sv]) => localStorage.setItem(k, JSON.stringify(sv)), [SAVE_KEY, SAVE_OPEN(seed)]);
+    await page.reload(); await page.waitForSelector('body[data-ready="1"]');
+    await mustTap(page, '.deck-main'); await waitScreen(page, 'sectors');
+    await mustTap(page, `.sector-node[aria-label="${sectorName}"]`);
+    await mustTap(page, `.mission-row[aria-label*="${missionName}"]`);
+    await mustTap(page, '.sector-panel .deploy'); await waitScreen(page, 'loadout');
+    await mustTap(page, '.loadout-body .deploy'); await waitScreen(page, 'match'); await waitMatch(page);
+    let v = await view(page);
+    check(`${mid}: opened from the sector chart`, v.missionId === mid && v.phase === 'deploy', `${v.missionId}`);
+    const plan = await sensiblePlanFor(page, { noMortar: mid === 'ext_1' });
+    let shotDone = false;
+    const r = await playMatch(page, plan, { maxMs: 300000, onCombat: async (cv) => { if (!shotDone && cv.wave.current >= 4 && cv.enemies >= 5) { shotDone = true; await shot(page, `${mid}_combat`); } } });
+    check(`${mid}: full ${r.v.wave.total}-wave run won with real taps`, r.v.outcome?.result === 'won', `lives ${r.v.lives}/${r.v.maxLives}, wave ${r.v.wave.current}/${r.v.wave.total}`);
+    await waitScreen(page, 'debrief');
+    const sv = JSON.parse(await readSave(page));
+    check(`${mid}: clear saved, next mission unlocked`, sv.missions[mid]?.cleared === true, JSON.stringify(sv.missions[mid]));
+    await shot(page, `${mid}_debrief`);
+    await context.close();
+  }
+}
+
+// ---- Vs Bot duel ----------------------------------------------------------------------------------------
+if (want('duel')) {
+  const { context, page } = await openPage(browser, { ...COMPACT, errors });
+  await boot(page, BASE, '?speed=8');
+  const before = JSON.parse((await readSave(page)) || '{"appliedResults":[]}');
+  await mustTap(page, '.deck-actions .deck-sub:has-text("Duel")');
+  await waitScreen(page, 'loadout');
+  await mustTap(page, '.loadout-body .deploy'); await waitScreen(page, 'match'); await waitMatch(page);
+  // INCOMING bubble watcher (sends land 3 s after acceptance — short at test speed)
+  await page.evaluate(() => { window.__incoming = 0; new MutationObserver(() => { if (document.querySelector('.incoming')) window.__incoming++; }).observe(document.body, { childList: true, subtree: true }); });
+  let v = await view(page);
+  const dv = await page.evaluate(() => window.SZ.ctl.match.view());
+  check('duel: Vs Bot deploy with setup timer, no START WAVE', v.mode === 'duel' && dv.phaseTimer > 0 && !(await page.locator('.start-wave').count()), `timer ${dv.phaseTimer?.toFixed(1)}`);
+  await mustTap(page, '#hud-tray .build-card[data-tower="cryo"]'); await tapPad(page, 'p2'); await waitUi(page, 'pendingPad', 'p2'); await mustTap(page, '.pane-place .btn-primary');
+  await mustTap(page, '#hud-tray .build-card[data-tower="bolt"]'); await tapPad(page, 'p6'); await waitUi(page, 'pendingPad', 'p6'); await mustTap(page, '.pane-place .btn-primary');
+  await sleep(200);
+  v = await view(page);
+  check('duel: placed Cryo + Bolt during setup (20 left)', v.towers.length === 2 && v.credits === 20, `credits ${v.credits}`);
+  // wait for the send window (wave ≥ 3, open) with ≥ 30 credits, then send a Skitter pack by tapping its card
+  const ok = await waitFor(page, () => { const w = window.SZ.ctl.match.view(); return w.sendWindow?.open && w.boards[0].credits >= 30 && !(w.boards[0].sendCooldown > 0); }, null, 120000);
+  let sent = false;
+  if (ok) {
+    await page.evaluate(() => { window.SZ.ctl.speed = 1; });
+    const c0 = (await view(page)).credits;
+    await mustTap(page, '.send-card[aria-label^="Send SKITTERS"]');
+    await sleep(250);
+    const c1 = (await view(page)).credits;
+    const cool = await page.locator('.send-card .sc-cool').count();
+    await shot(page, 'duel_send_cooldown');
+    await tap(page, '.send-card[aria-label^="Send SKITTERS"]');
+    await sleep(200);
+    const c2 = (await view(page)).credits;
+    sent = c1 === c0 - 30;
+    check('duel: Skitter pack send charges 30 and shows the cooldown; a second tap during cooldown spends nothing', sent && cool > 0 && c2 === c1, `${c0}→${c1}→${c2}, cooldown overlays ${cool}`);
+    await page.evaluate(() => { window.SZ.ctl.speed = 8; });
+  } else check('duel: send window opened with credits', false);
+  const r = await playMatch(page, { build: SENSIBLE.build.slice(2), contracts: { 3: 0, 6: 1 } }, { maxMs: 300000 });
+  check('duel: INCOMING warning shown at the gate for a rival send', (await page.evaluate(() => window.__incoming)) > 0);
+  check('duel: match reaches an outcome', ['won', 'lost', 'draw'].includes(r.v.outcome?.result), r.v.outcome?.result);
+  await waitScreen(page, 'debrief');
+  await sleep(300);
+  await shot(page, 'duel_debrief');
+  const after = JSON.parse(await readSave(page));
+  check('duel: result applied once', after.appliedResults.length === (before.appliedResults?.length || 0) + 1, after.appliedResults.length);
+  await mustTap(page, '.db-actions .btn-primary'); // REMATCH
+  await waitScreen(page, 'match'); await waitMatch(page);
+  v = await view(page);
+  check('duel: REMATCH starts a fresh Vs Bot run', v.mode === 'duel' && v.wave.current === 0 && v.towers.length === 0 && v.credits === 240);
+  check('duel: rematch did not re-apply the result', JSON.parse(await readSave(page)).appliedResults.length === after.appliedResults.length);
+  await mustTap(page, '.hud-menu'); await mustTap(page, '.modal .btn-ghost:has-text("Back to deck")');
+  await waitScreen(page, 'deck');
+  check('duel: pause → Back to deck', true);
+  await context.close();
+}
+
+// ---- pause menu (touch only) ----------------------------------------------------------------------------
+if (want('pause')) {
+  const { context, page } = await openPage(browser, { ...COMPACT, errors });
+  await boot(page, BASE, '');
+  await goToMatchFromDeck(page);
+  await mustTap(page, '#hud-tray .build-card[data-tower="bolt"]'); await tapPad(page, 'p6'); await waitUi(page, 'pendingPad', 'p6'); await mustTap(page, '.pane-place .btn-primary');
+  await mustTap(page, '.start-wave');
+  await sleep(600);
+  await mustTap(page, '.hud-menu');
+  const t0 = await page.evaluate(() => window.SZ.ctl.match.view().tick);
+  await sleep(700);
+  const t1 = await page.evaluate(() => window.SZ.ctl.match.view().tick);
+  const btns = await page.evaluate(() => [...document.querySelectorAll('.modal button')].map((b) => { const r = b.getBoundingClientRect(); return [b.textContent.trim(), Math.round(r.width), Math.round(r.height)]; }));
+  check('pause: tap opens the menu and freezes the sim', t1 === t0 && btns.length >= 4, `tick ${t0}→${t1}`);
+  check('pause: every menu button ≥ 44 px', btns.every(([, w, hh]) => w >= 44 && hh >= 44), JSON.stringify(btns));
+  await shot(page, 'pause_menu');
+  await mustTap(page, '.modal .btn-primary'); // RESUME
+  await sleep(600);
+  const t2 = await page.evaluate(() => window.SZ.ctl.match.view().tick);
+  check('pause: Resume continues the match', t2 > t1 && !(await page.locator('.modal').count()), `tick ${t1}→${t2}`);
+  await mustTap(page, '.hud-menu'); await mustTap(page, '.modal button:has-text("Retry mission")');
+  await waitScreen(page, 'match'); await waitMatch(page);
+  const v = await view(page);
+  check('pause: Retry mission restarts fresh', v.wave.current === 0 && v.towers.length === 0 && v.credits === 240);
+  await context.close();
+}
+
 // ---- Test Bay: never touches the save ----------------------------------------------------------------
 if (want('testbay')) {
   const { context, page } = await openPage(browser, { width: 1280, height: 720, errors, storageState: winState || undefined });
@@ -492,13 +629,14 @@ if (want('layout')) {
         // board-edge clipping (route data): pads / gates whose drawn footprint leaves the 16x9 board
         edgeClip: [...r.route.pads.filter((p) => p.x - 0.55 < 0 || p.x + 0.55 > r.route.board.w).map((p) => `pad ${p.id} x=${p.x}`),
           ...[r.route.entry, r.route.exit].filter((g) => g && (g.x < 0.9 || g.x > r.route.board.w - 0.9)).map((g) => `gate ${g.label} x=${g.x}`)],
-        intrusions: r.intrusions, hscroll: document.scrollingElement.scrollWidth > W + 1, small, outside, tinyText,
+        gateCover: r.gateCover, intrusions: r.intrusions, hscroll: document.scrollingElement.scrollWidth > W + 1, small, outside, tinyText,
       };
     });
     const id = `${mid} ${vp.width}x${vp.height}${vp.notch ? ' notch' : ''}`;
     report.layout.push({ id, ...L, pane: v.pane });
     await shot(page, `layout_${mid}_${vp.width}x${vp.height}`);
     check(`layout ${id}: lane/gates/pads clear of strip, tray and rail`, L.intrusions.length === 0, JSON.stringify(L.intrusions));
+    if (L.gateCover.length) console.log(`WARN  layout ${id}: gate art under the top strip (route geometry, reported to lead): ${JSON.stringify(L.gateCover)}`);
     if (L.edgeClip.length) console.log(`WARN  layout ${id}: drawn off the board edge (route data, needs SIM): ${L.edgeClip.join(', ')}`);
     check(`layout ${id}: no horizontal scroll, controls inside safe area`, !L.hscroll && !L.outside.length, L.outside.join(','));
     check(`layout ${id}: touch targets ≥ 44 px`, !L.small.length, L.small.join(', '));

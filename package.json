@@ -3,11 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Specimen Zero — landscape mobile tower defense (HTML5, offline-capable).",
+  "description": "Specimen Zero \u2014 landscape mobile tower defense (HTML5, offline-capable).",
   "scripts": {
     "start": "node tools/serve.mjs",
     "test": "node --test tests/sim/*.test.js",
     "test:e2e": "node tests/e2e/run.mjs",
-    "shots": "node tools/shots.mjs"
+    "shots": "node tools/compare.mjs",
+    "build:web": "node tools/build-web.mjs",
+    "cap:sync": "npm run build:web && npx cap sync",
+    "smoke:dist": "node tools/smoke-dist.mjs"
   }
 }

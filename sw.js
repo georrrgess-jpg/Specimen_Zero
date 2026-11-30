@@ -1,7 +1,7 @@
 // Specimen Zero service worker: versioned cache-first. The app shell is precached on install;
 // every other same-origin GET (sim/render modules, sprites, scenes, audio) is cached on first use,
 // so a session played once works offline. Bump VERSION to invalidate old caches.
-const VERSION = 'sz-v1';
+const VERSION = 'sz-v2';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'css/tokens.css', 'css/ui.css', 'css/hud.css', 'css/screens.css',
@@ -13,6 +13,10 @@ const SHELL = [
   'src/ui/screens/match.js', 'src/ui/screens/testbay.js', 'src/ui/screens/debrief.js', 'src/ui/screens/log.js',
   'src/ui/screens/mastery.js', 'src/ui/screens/settings.js', 'src/ui/screens/gallery.js',
   'assets/scenes/command_deck.webp', 'assets/scenes/logo.png',
+  'assets/icons/icon-192.png', 'assets/icons/icon-512.png', 'assets/icons/icon-maskable-512.png', 'assets/icons/apple-touch-icon.png',
+  'src/render/music.js', 'src/render/audio.js',
+  // music: Ogg is precached; the MP3 fallback (WebViews without Vorbis) is cached on first use
+  'assets/audio/menu.ogg', 'assets/audio/battle.ogg', 'assets/audio/boss.ogg',
 ];
 
 self.addEventListener('install', (e) => {

@@ -59,7 +59,8 @@ export default function render(ctx, params = {}) {
   // defense failed (the costliest creature type furthest along the lane), amber highlight like page 11
   let snapshot = null;
   if (!won && !duel) {
-    const last = deb.lastPositions || [];
+    // prefer the recorded trail (enemies on the lane shortly before the decisive leak) over the final board
+    const last = d.trail?.length ? d.trail : (deb.lastPositions || []);
     const costly = deb.costliest?.creature;
     const pool = last.filter((p) => p.type === costly && (p.frac ?? 0) < 0.97);
     const focusPt = [...(pool.length ? pool : last)].sort((a, b) => (b.frac ?? 0) - (a.frac ?? 0))[0]
@@ -79,7 +80,7 @@ export default function render(ctx, params = {}) {
         h('div.db-hl', { style: { left: `${(crop.x / bw) * 100}%`, top: `${(crop.y / bh) * 100}%`, width: `${(W / bw) * 100}%`, height: `${(H / bh) * 100}%` } }),
         h(`div.cf.db-zoom${crop.x + crop.w / 2 > bw * 0.5 ? '.left' : ''}`, zoomC));
     }
-    snapshotJob = d.match && { match: d.match, full, zoomC, crop, route, view: d.match ? null : { boards: [{ towers: [], pads: [], enemies: last.map((p, i) => ({ uid: i + 1, type: p.type, x: p.x, y: p.y })) }] } };
+    snapshotJob = d.match && { match: d.match, trail: d.trail, full, zoomC, crop, route, view: d.match ? null : { boards: [{ towers: [], pads: [], enemies: last.map((p, i) => ({ uid: i + 1, type: p.type, x: p.x, y: p.y })) }] } };
   }
 
   // ---- actions
@@ -118,7 +119,7 @@ export default function render(ctx, params = {}) {
 
 /** Paint the final board with the real renderer into an offscreen 1280x720 canvas, then copy it into the
  *  snapshot thumbnail and the zoomed crop. Falls back to nothing (just the frame) without a renderer. */
-function drawSnapshot({ match, full, zoomC, crop, route }) {
+function drawSnapshot({ match, full, zoomC, crop, route, trail }) {
   let raf = 0, bv = null, host = null, stopped = false;
   (async () => {
     let mod = null;
@@ -128,6 +129,7 @@ function drawSnapshot({ match, full, zoomC, crop, route }) {
     document.body.append(host);
     bv = mod.createBoardView(host, { match, audio: false, options: { hud: { rail: 0, top: 0, tray: 0 }, autoDpr: false, splitCallout: false, maxDpr: 1 } });
     const view = match.view();
+    if (trail?.length) view.boards[0] = { ...view.boards[0], enemies: trail, shells: [], towers: view.boards[0].towers.map((t) => ({ ...t, targets: [] })) };
     const t0 = performance.now();
     const paint = () => {
       if (stopped) return;

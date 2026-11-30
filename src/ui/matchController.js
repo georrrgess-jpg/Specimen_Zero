@@ -99,6 +99,14 @@ export class MatchController {
     const events = this.match.drainEvents();
     for (const e of events) this.onEvent(e);
     const view = this.match.view();
+    if (view.nextWave) this.lastNextWave = view.nextWave;
+    // trail of enemy positions (every 6 ticks, last ~12 s) so the debrief can show where the defense broke
+    if (view.phase === 'combat' && view.tick - (this.trailTick ?? -99) >= 6) {
+      this.trailTick = view.tick;
+      const b0 = view.boards[this.ui.boardIndex];
+      (this.trail ||= []).push({ tick: view.tick, wave: view.wave.current, enemies: b0.enemies.map((e) => ({ uid: e.uid, type: e.type, x: e.x, y: e.y, prevX: e.x, prevY: e.y, angle: e.angle, frac: e.frac, hp: e.hp, maxHp: e.maxHp, frozen: e.frozen, freezeLeft: e.freezeLeft, chilled: false, coreOpen: e.coreOpen })) });
+      if (this.trail.length > 60) this.trail.shift();
+    }
     this.view = view;
     this.board.render(view, this.ui, events);
     this.hud.update(view, this.ui);
@@ -120,14 +128,14 @@ export class MatchController {
     switch (e.type) {
       // SPLIT PREVENTED, CORE OPEN and INCOMING are drawn in the lane by the renderer (pages 4, 7, 8).
       case 'speciesSeen': if (this.real) recordSpecies([e.creature]); break;
-      case 'waveStarted': if (this.mode !== 'testbay') this.toast(`Wave ${e.wave} / ${e.total}`, e.wave === e.total ? 'amber' : 'cyan'); break;
+      case 'waveStarted': if (this.mode !== 'testbay') this.waveBanner(e); break;
       case 'contractAccepted': this.toast('Contract accepted', 'amber'); break;
       case 'contractCompleted': this.toast(`Contract complete +${e.reward ?? 30}`, 'amber'); break;
       case 'contractFailed': if (e.reason !== 'base_lost') this.toast('Contract failed', 'amber'); break;
       case 'waveSettled': if (e.income) this.toast(`Wave clear +${e.income + (e.contractPaid || 0)}`, 'amber'); break;
       case 'towerPlaced': this.haptic('towerPlaced'); break;
       case 'towerUpgraded': this.haptic('towerUpgraded'); break;
-      case 'leak': this.haptic('leak'); break;
+      case 'leak': this.haptic('leak'); this.hud.pulse(e.lives >= 4 ? 'red' : 'amber'); break;
       case 'coreOpened': this.haptic('coreOpened'); break;
       case 'featProgress': {
         const f = Data.feats[e.feat];
@@ -139,6 +147,22 @@ export class MatchController {
       }
       default:
     }
+  }
+
+  /** "WAVE 3 · 2 SPLITJAWS": the wave's headline creature (boss > splitjaw > crawler > skitter). */
+  waveBanner(e) {
+    const groups = this.lastNextWave?.wave === e.wave ? this.lastNextWave.groups : [];
+    const counts = new Map();
+    for (const g of groups) counts.set(g.type, (counts.get(g.type) || 0) + g.count);
+    const rank = ['breach_titan', 'splitjaw', 'hull_crawler', 'skitter'];
+    const head = rank.find((t) => counts.has(t)) || [...counts.keys()][0];
+    let sub = '';
+    if (head) {
+      const n = counts.get(head), name = Data.creatures[head]?.name || head;
+      sub = `${n} ${n > 1 && !/s$/.test(name) ? name + 's' : name}`.toUpperCase();
+    }
+    const last = e.wave === e.total;
+    this.hud.banner(`${last ? 'Final wave' : 'Wave'} ${e.wave}`, sub, head === 'breach_titan' || last ? 'amber' : 'cyan');
   }
 
   deny(reason, extra = '') {
@@ -267,12 +291,21 @@ export class MatchController {
     let result = null, debrief = null;
     try { result = m.result?.(); } catch { /* ignore */ }
     try { debrief = m.debrief?.(); } catch { /* ignore */ }
+    // the moment ~1.2 s before the costliest creature's last leak in the failed wave (enemies still on the lane)
+    let trail = null;
+    if (debrief?.leaks?.length && this.trail?.length) {
+      const inWave = debrief.leaks.filter((l) => l.wave === debrief.waveReached);
+      const key = inWave.filter((l) => l.creature === debrief.costliest?.creature).pop() || inWave.pop() || debrief.leaks.at(-1);
+      const want = key.tick - 36;
+      const snap = [...this.trail].reverse().find((t) => t.tick <= want && t.enemies.length) || this.trail.find((t) => t.enemies.length);
+      if (snap) trail = snap.enemies;
+    }
     let applied = null;
     if (result && this.real) applied = applyMatchResult(result);
     try { this.audio?.stopAmbient?.(); } catch { /* optional */ }
     setTimeout(() => {
       if (this.destroyed) return;
-      this.ctx.go('debrief', { mode: this.mode, missionId: this.missionId, result, debrief, applied, match: m }, { replace: true });
+      this.ctx.go('debrief', { mode: this.mode, missionId: this.missionId, result, debrief, applied, trail, match: m }, { replace: true });
     }, 1400);
   }
 

@@ -6,14 +6,19 @@
 .match-layout {
   position: absolute; inset: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--rail-w);
+  /* columns: side letterbox | board (x ≤ 13.4) | rail (overlays the board's unused right strip) | side.
+     --side / --rail-w are set from render/layout.js matchGeometry() by the Hud on resize. */
+  grid-template-columns: var(--side, 0px) minmax(0, 1fr) var(--rail-w) var(--side, 0px);
   grid-template-rows: var(--top-h) minmax(0, 1fr) var(--tray-h);
+  /* strip ≈ 0.62 tile and tray ≈ 1 tile, like page 4 (the board fills the height under them) */
+  --top-h: max(38px, min(2.9rem, calc(var(--tile, 64px) * 0.62)));
+  --tray-h: max(52px, min(4.6rem, calc(var(--tile, 64px) * 1.02)));
   padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
   background: #0A121C;
 }
 
 #hud-top {
-  grid-column: 1 / -1; grid-row: 1;
+  grid-column: 2 / 4; grid-row: 1;
   display: flex; align-items: center; gap: clamp(0.4rem, 1.2vw, 1.2rem);
   padding: 0 var(--sp-2) 0 0;
   background: linear-gradient(180deg, rgba(19, 32, 47, 0.96), rgba(12, 22, 34, 0.94));
@@ -23,17 +28,17 @@
   min-width: 0;
 }
 #board-host {
-  grid-column: 1; grid-row: 1 / -1;
+  grid-column: 2 / 4; grid-row: 1 / -1;
   position: relative; overflow: hidden;
   background: #0B131E;
   min-width: 0; min-height: 0;
 }
 #hud-overlay {
-  grid-column: 1; grid-row: 1 / -1;   /* same box as #board-host: --entry-x/y are canvas px */
+  grid-column: 2 / 4; grid-row: 1 / -1;   /* same box as #board-host: --entry-x/y are canvas px */
   position: relative; pointer-events: none; z-index: 2;
 }
 #hud-tray {
-  grid-column: 1; grid-row: 3;
+  grid-column: 2; grid-row: 3;
   position: relative; z-index: 3;
   display: flex; align-items: stretch; justify-content: center;
   padding: 0.25rem var(--sp-3) 0.3rem;
@@ -43,7 +48,7 @@
 }
 #hud-tray > * { pointer-events: auto; }
 #hud-rail {
-  grid-column: 2; grid-row: 2 / 4;
+  grid-column: 3; grid-row: 2 / 4;
   position: relative; z-index: 3;
   display: flex; flex-direction: column;
   padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-2);
@@ -351,3 +356,73 @@
 .match-layout .toast-layer { top: calc(var(--top-h) + 0.35rem); left: auto; right: 0.5rem; justify-items: end; gap: 0.25rem; }
 .match-layout .toast { font-size: var(--fs-md); padding: 0.15em 0.8em; --c1: var(--cut-sm); --c3: var(--cut-sm); filter: none; box-shadow: none; }
 .up-headpanel .up-name { font-size: var(--fs-lg); line-height: 1; padding-right: 0.4rem; }
+/* rail text scales with the rail width (the rail is ~180–320 px wide) */
+#hud-rail .btn-lg { font-size: clamp(0.85rem, calc(var(--rail-w) * 0.085), var(--fs-lg)); }
+#hud-rail .panel-title, #hud-rail .rail-head { font-size: clamp(0.85rem, calc(var(--rail-w) * 0.09), var(--fs-lg)); white-space: nowrap; }
+
+/* ---- build cards, page 4 style: bright cyan chamfer, big tower icon, name only, price as a small chip ---- */
+.build-card {
+  --edge: linear-gradient(160deg, #A8F6FF, var(--cyan) 45%, #2FB6D4);
+  --fill: linear-gradient(180deg, #142A40, #0B1828);
+  --bw: 2px;
+  position: relative; overflow: visible;
+  grid-template-columns: auto 1fr; grid-template-rows: 1fr;
+  height: 100%; min-height: var(--touch);
+  width: clamp(8.2rem, calc(var(--tile, 64px) * 2.75), 17rem);
+  padding: 0 0.8rem 0 0.2rem;
+  filter: drop-shadow(0 0 0.35rem rgba(84, 228, 255, 0.45));
+}
+.build-card { grid-template-columns: calc(var(--tray-h) * 1.05) minmax(0, 1fr); }
+.build-card .bc-art { grid-row: 1; width: calc(var(--tray-h) * 1.05); height: calc(var(--tray-h) * 1.05); align-self: end; margin-top: calc(var(--tray-h) * -0.32); }
+.build-card .bc-art .spr-tower .sprite { transform: scale(1.25); transform-origin: 50% 70%; }
+.build-card .bc-name { grid-row: 1; align-self: center; font-size: clamp(0.8rem, calc(var(--tile, 64px) * 0.27), 1.5rem); line-height: 0.95; color: #F4FBFF; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5); }
+.build-card .bc-price {
+  position: absolute; right: 0.45rem; bottom: -0.15rem;
+  padding: 0 0.35rem; border-radius: 0.25rem; line-height: 1.25;
+  background: rgba(30, 22, 8, 0.95); border: 1px solid var(--amber-dim);
+  font-size: var(--fs-xs); color: var(--amber);
+}
+.build-card.poor { --edge: var(--structure); filter: none; }
+.build-card.poor .bc-art, .build-card.poor .bc-name { opacity: 0.45; filter: saturate(0.4); }
+.build-card.poor .bc-price { color: var(--red); border-color: var(--red); }
+.build-card.selected { --edge: #E6FDFF; --fill: linear-gradient(180deg, #1D4C66, #10304A); filter: drop-shadow(0 0 0.7rem rgba(84, 228, 255, 0.85)); }
+#hud-tray { padding-top: 0.45rem; padding-bottom: 0.3rem; }
+
+
+/* ---- boss rail (page 7): compact portrait card, short HP bar, escort rows ---- */
+.pane-boss .boss-card { flex: 0 0 auto; padding: 0.3rem 0.3rem 0; }
+.pane-boss .boss-art { height: clamp(3.6rem, 21vh, 9.5rem); max-height: none; }
+.pane-boss .boss-name { width: 100%; text-align: center; margin-top: 0; font-size: clamp(0.8rem, calc(var(--rail-w) * 0.08), var(--fs-md)); white-space: nowrap; }
+.pane-boss .boss-hp { width: 86%; align-self: center; height: 0.55rem; }
+.pane-boss .escort { flex: 0 1 auto; min-height: 0; overflow: hidden; }
+.pane-boss .esc-row { min-height: 2rem; }
+.pane-boss .esc-art { width: 2.8rem; height: 2.2rem; }
+/* next wave (page 4): framed inner panel with big sprites and counts */
+.next-wave .nw-list { padding: 0.2rem; background: rgba(8, 16, 26, 0.6); border: 1px solid rgba(84, 228, 255, 0.35); }
+
+/* ---- juice: wave banner, life-loss pulse, wallet tick ---- */
+.wave-banner {
+  --edge: var(--cyan); --fill: linear-gradient(90deg, rgba(10, 22, 34, 0.0), rgba(10, 22, 34, 0.92) 18%, rgba(10, 22, 34, 0.92) 82%, rgba(10, 22, 34, 0));
+  position: absolute; left: 50%; top: calc(var(--top-h) + 0.6rem); transform: translateX(-50%);
+  display: grid; justify-items: center; padding: 0.15rem 3rem 0.25rem; pointer-events: none; white-space: nowrap;
+  animation: banner-in 1.5s ease both;
+}
+.wave-banner.amber { --edge: var(--amber); }
+.wave-banner .wb-title { font-size: clamp(1.1rem, calc(var(--tile, 64px) * 0.5), 2.6rem); line-height: 1; }
+.wave-banner .wb-sub { font-size: clamp(0.8rem, calc(var(--tile, 64px) * 0.26), 1.3rem); color: var(--cyan); }
+.wave-banner.amber .wb-sub { color: var(--amber); }
+@keyframes banner-in { 0% { opacity: 0; transform: translateX(-60%) skewX(-8deg); } 14% { opacity: 1; transform: translateX(-50%); } 78% { opacity: 1; } 100% { opacity: 0; transform: translateX(-42%); } }
+.hit-vignette { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+.hit-vignette.red { box-shadow: inset 0 0 3.5rem rgba(255, 60, 80, 0.75); }
+.hit-vignette.amber { box-shadow: inset 0 0 2.6rem rgba(255, 170, 60, 0.6); }
+.hit-vignette.on { animation: hit-pulse 0.45s ease-out; }
+@keyframes hit-pulse { 0% { opacity: 1; } 100% { opacity: 0; } }
+.reduced-flash .hit-vignette { display: none; }
+.credits.bump .credit-num { animation: credit-bump 0.35s ease; }
+.credits.spend .credit-num { animation: credit-spend 0.3s ease; }
+@keyframes credit-bump { 30% { color: #FFE2A0; transform: scale(1.12); } }
+@keyframes credit-spend { 30% { color: var(--amber); } }
+.credit-num { display: inline-block; }
+.build-card .bc-price { top: -0.55rem; bottom: auto; right: 0.6rem; }
+.build-card .bc-name { font-size: clamp(0.78rem, calc(var(--tile, 64px) * 0.25), 1.45rem); }
+.send-card .sc-name { font-size: clamp(0.75rem, calc(var(--rail-w) * 0.085), var(--fs-lg)); white-space: normal; text-overflow: clip; line-height: 1; }

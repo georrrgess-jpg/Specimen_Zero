@@ -157,8 +157,10 @@ const SHOTS = [
   ['debrief_loss', 11, async () => {
     const { context, page } = await fresh(FULL_SAVE);
     await openMission(page, 'bay_2');
-    await ff(page, "m.phase === 'lost'", { plan: 'weak', contracts: {} });
-    await waitScreen(page, 'debrief', 20000);
+    // fast-forward close to the breach, then let the live controller play it out (records the lane trail)
+    await ff(page, "m.state.boards[0].lives <= 6 || m.phase === 'lost'", { plan: 'weak', contracts: {} });
+    await page.evaluate(() => { window.SZ.ctl.speed = 6; });
+    await waitScreen(page, 'debrief', 90000);
     await sleep(1800);
     return { context, page, f: await snap(page, 'debrief_loss') };
   }],
