@@ -263,7 +263,9 @@ export class BoardRenderer {
         const tf = this._towerFx(ev.towerUid, ev.fromX, ev.fromY);
         tf.recoil = 1; tf.facing = ev.toX < ev.fromX ? -1 : 1;
         const m = this._muzzle('bolt', ev.fromX, ev.fromY, tf.facing, tf.towerKey);
-        this.tracers.push({ x0: m.x, y0: m.y, x1: ev.toX, y1: ev.toY - 0.3, target: ev.target, age: 0, dur: 0.09 });
+        // the bolt flies for ev.travel s (SIM: hit arrives `travel` later); impact sparks come from the `hit` event
+        const travel = ev.travel > 0 ? ev.travel : 0.09;
+        this.tracers.push({ x0: m.x, y0: m.y, x1: ev.toX, y1: ev.toY - 0.3, target: ev.target, age: 0, dur: travel, fly: ev.travel > 0 });
         if (this.tracers.length > 40) this.tracers.shift();
         fx.burst('muzzle', m.x, m.y, { color: '#E9FBFF', size: 1, dur: 0.06 });
         break;
@@ -290,6 +292,17 @@ export class BoardRenderer {
       case 'hit': {
         const ef = this.enemyFx.get(ev.uid);
         if (ef) ef.flash = 0.09;
+        const e = this._enemy(ev.uid);
+        if (e) {
+          const p = this._enemyPos(e), hy = p.y - (CREATURE_DRAW[e.type]?.size || 1) * 0.22;
+          if (e.frozen) {
+            // shatter hit (frozen ×2.5): brief ice-crack chips, distinct from the normal spark
+            fx.burst('crack', p.x, hy, { color: '#E8FBFF', r1: 0.42, dur: 0.12 });
+            fx.emit(2, C.ICE, p.x, hy, { n: 5, speed: 2.2, up: 1.4, life: 0.22, size: 0.055, grav: 3 });
+          } else if (ev.source === 'bolt') {
+            fx.emit(0, C.WHITE, p.x, hy, { n: 3, speed: 2.5, up: 0.5, life: 0.15, size: 0.05, grav: 2, z: 0 });
+          }
+        }
         break;
       }
       case 'frozen': {
@@ -903,20 +916,29 @@ export class BoardRenderer {
         }
       }
     }
-    // Bolt tracers (white core, cyan glow), follow the live target for their short life
+    // Bolt shots: a bright bolt head flies muzzle → target over `travel` s with a short cyan trail
+    // (impact sparks are spawned by the `hit` event when the shot lands)
     for (let i = this.tracers.length - 1; i >= 0; i--) {
       const tr = this.tracers[i];
       tr.age += dt;
-      if (tr.age > tr.dur) { this.tracers.splice(i, 1); continue; }
+      if (tr.age > tr.dur + (tr.fly ? 0.04 : 0)) { this.tracers.splice(i, 1); continue; }
       const e = this._enemy(tr.target);
       if (e) { const p = this._enemyPos(e); tr.x1 = p.x; tr.y1 = p.y - (CREATURE_DRAW[e.type]?.size || 1) * 0.22; }
-      const k = 1 - tr.age / tr.dur;
       ctx.save(); ctx.lineCap = 'round'; ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = `rgba(84,228,255,${0.45 * k})`; ctx.lineWidth = 0.13;
-      ctx.beginPath(); ctx.moveTo(tr.x0, tr.y0); ctx.lineTo(tr.x1, tr.y1); ctx.stroke();
-      ctx.strokeStyle = `rgba(255,255,255,${k})`; ctx.lineWidth = 0.04; ctx.stroke();
+      if (tr.fly) {
+        const k = clamp(tr.age / tr.dur, 0, 1), k0 = clamp(k - 0.35, 0, 1);
+        const hx = lerp(tr.x0, tr.x1, k), hy = lerp(tr.y0, tr.y1, k), qx = lerp(tr.x0, tr.x1, k0), qy = lerp(tr.y0, tr.y1, k0);
+        ctx.strokeStyle = 'rgba(84,228,255,0.55)'; ctx.lineWidth = 0.13;
+        ctx.beginPath(); ctx.moveTo(qx, qy); ctx.lineTo(hx, hy); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = 0.05; ctx.stroke();
+        ctx.fillStyle = 'rgba(235,252,255,0.95)'; ctx.beginPath(); ctx.arc(hx, hy, 0.07, 0, Math.PI * 2); ctx.fill();
+      } else {
+        const k = 1 - tr.age / tr.dur;
+        ctx.strokeStyle = `rgba(84,228,255,${0.45 * k})`; ctx.lineWidth = 0.13;
+        ctx.beginPath(); ctx.moveTo(tr.x0, tr.y0); ctx.lineTo(tr.x1, tr.y1); ctx.stroke();
+        ctx.strokeStyle = `rgba(255,255,255,${k})`; ctx.lineWidth = 0.04; ctx.stroke();
+      }
       ctx.restore();
-      if (!tr.sparked) { tr.sparked = true; this.fx.emit(0, C.WHITE, tr.x1, tr.y1, { n: 3, speed: 2.5, up: 0.5, life: 0.15, size: 0.05, grav: 2, z: 0 }); }
     }
   }
 
