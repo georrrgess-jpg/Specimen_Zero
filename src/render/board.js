@@ -19,7 +19,9 @@ import { TOWERS } from '../content/towers.js';
 
 const DT = 1 / 30;
 const PAD_W = 1.2;                 // tiles: drawn pad width (tower art pad = 50% of sprite)
-const TOWER_SPRITE = PAD_W * 2;    // tiles: tower sprite canvas side
+// tiles: tower sprite canvas side. ×1.2 over the pad-matched size so the three silhouettes read at phone size
+// (art book p.4: tower bases ≈1.5 tiles); hit-tests still use the pad.
+const TOWER_SPRITE = PAD_W * 2.4;
 const COL = {
   lane: '#BFCBD9', laneHi: '#DCE4EE', laneLo: '#9AA8B9', edge: '#1A2431', rim: '#6F7E91',
   cyan: '#54E4FF', amber: '#FFBA49', violet: '#9B6BE8', lime: '#B5F23D', navy: '#0C1622', hud: '#101B29',
@@ -27,15 +29,15 @@ const COL = {
 };
 // sprite canvas side (tiles), feet anchor y (fraction), hp bar width (tiles)
 const CREATURE_DRAW = {
-  skitter: { size: 1.35, foot: 0.8, bar: 0.6, shell: 'ice_shell_small', shellW: 1.1 },
-  splitjaw_offspring: { size: 1.25, foot: 0.8, bar: 0.5, shell: 'ice_shell_small', shellW: 1.05 },
-  splitjaw: { size: 1.85, foot: 0.8, bar: 0.8, shell: 'ice_shell', shellW: 1.75 },
-  hull_crawler: { size: 1.85, foot: 0.8, bar: 0.9, shell: 'ice_shell', shellW: 1.75 },
-  breach_titan: { size: 3.5, foot: 0.81, bar: 1.5, shell: null, shellW: 0 },
+  skitter: { size: 1.55, foot: 0.8, bar: 0.6, shell: 'ice_shell_small', shellW: 1.3 },
+  splitjaw_offspring: { size: 1.45, foot: 0.8, bar: 0.5, shell: 'ice_shell_small', shellW: 1.22 },
+  splitjaw: { size: 2.2, foot: 0.8, bar: 0.8, shell: 'ice_shell', shellW: 2.08 },
+  hull_crawler: { size: 2.15, foot: 0.8, bar: 0.9, shell: 'ice_shell', shellW: 2.03 },
+  breach_titan: { size: 3.9, foot: 0.81, bar: 1.5, shell: null, shellW: 0 },
 };
 // muzzle offsets from pad centre (tiles) when facing right
 const MUZZLE = {
-  cryo: { x: 0.88, y: -0.86 }, bolt: { x: 0.78, y: -0.74 }, mortar: { x: 0.32, y: -1.42 },
+  cryo: { x: 1.06, y: -1.03 }, bolt: { x: 0.94, y: -0.89 }, mortar: { x: 0.38, y: -1.7 },
 };
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -146,9 +148,10 @@ export class BoardRenderer {
     if (!this.opt.miniMode && !this.opt.insets && typeof window !== 'undefined') {
       // only the part of a safe-area inset that actually overlaps this canvas matters
       const r = c.getBoundingClientRect();
+      const ov = (inset, gap) => Math.min(inset, Math.max(0, inset - gap));
       insets = {
-        top: Math.max(0, insets.top - r.top), bottom: Math.max(0, insets.bottom - (innerHeight - r.bottom)),
-        left: Math.max(0, insets.left - r.left), right: Math.max(0, insets.right - (innerWidth - r.right)),
+        top: ov(insets.top, r.top), bottom: ov(insets.bottom, innerHeight - r.bottom),
+        left: ov(insets.left, r.left), right: ov(insets.right, innerWidth - r.right),
       };
     }
     const dpr = typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1;
@@ -1011,31 +1014,57 @@ export class BoardRenderer {
   }
 
   _drawBars(ctx, b) {
+    const font = (px) => `italic 700 ${px}px "SZ Display", "Chakra Petch", "Rajdhani", Impact, sans-serif`;
     for (const e of b.enemies) {
       const isTitan = e.type === 'breach_titan';
       if (!isTitan && e.hp >= e.maxHp - 1e-6) continue;
       const def = CREATURE_DRAW[e.type] || CREATURE_DRAW.skitter;
       const p = this._enemyPos(e);
-      const w = def.bar, h = isTitan ? 0.13 : 0.09;
-      const minY = Math.max(0.05, (this.layout?.overlay?.top ?? 0) + 0.1) + (isTitan && e.coreOpen ? 0.45 : 0);
-      const x = p.x - w / 2, y = Math.max(minY, p.y - def.size * (isTitan ? 0.78 : 0.62)); // keep boss bar/tag out from under the top strip
       const f = clamp(e.hp / e.maxHp, 0, 1);
+      if (isTitan) { this._drawBossPlate(ctx, e, p, def, f, font); continue; }
+      const w = def.bar, h = 0.09;
+      const minY = Math.max(0.05, (this.layout?.overlay?.top ?? 0) + 0.1);
+      const x = p.x - w / 2, y = Math.max(minY, p.y - def.size * 0.62);
       ctx.fillStyle = COL.navy; ctx.fillRect(x - 0.035, y - 0.035, w + 0.07, h + 0.07);
       ctx.fillStyle = '#2A3442'; ctx.fillRect(x, y, w, h);
-      ctx.fillStyle = isTitan ? '#FF4D5E' : f > 0.5 ? '#B5F23D' : f > 0.25 ? '#FFBA49' : '#FF4D5E';
+      ctx.fillStyle = f > 0.5 ? '#B5F23D' : f > 0.25 ? '#FFBA49' : '#FF4D5E';
       ctx.fillRect(x, y, w * f, h);
       ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(x, y, w * f, h * 0.35);
-      if (isTitan && e.coreOpen) {
-        // CORE OPEN amber tag
-        const tw = 1.6, th = 0.3, tx = p.x - tw / 2, ty = y - th - 0.1;
-        ctx.save();
-        ctx.beginPath(); ctx.moveTo(tx + 0.1, ty); ctx.lineTo(tx + tw, ty); ctx.lineTo(tx + tw - 0.1, ty + th); ctx.lineTo(tx, ty + th); ctx.closePath();
-        ctx.fillStyle = '#1A1408'; ctx.fill(); ctx.strokeStyle = COL.amber; ctx.lineWidth = 0.04; ctx.stroke();
-        ctx.fillStyle = COL.amber; ctx.font = 'italic 700 0.2px "SZ Display", "Chakra Petch", "Rajdhani", Impact, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText('⚠ CORE OPEN', p.x, ty + th / 2 + 0.01);
-        ctx.restore();
-      }
     }
+  }
+
+  /** Breach Titan: name plate with a short health bar and, while the core is open, an amber CORE OPEN tag
+   *  with a leader line to the glowing core (art book p.7). Kept below the top strip. */
+  _drawBossPlate(ctx, e, p, def, f, font) {
+    const B = this.route?.board || { w: 16, h: 9 };
+    const pw = 2.5, ph = 0.6, tagH = 0.36;
+    const top = Math.max(0.08, (this.layout?.overlay?.top ?? 0) + 0.1) + (e.coreOpen ? tagH + 0.08 : 0);
+    const px = clamp(p.x - pw / 2, 0.1, B.w - pw - 0.1);
+    const py = Math.max(top, p.y - def.size * 0.95 - ph);
+    const chamfer = (x, y, w, h, c) => { ctx.beginPath(); ctx.moveTo(x + c, y); ctx.lineTo(x + w - c, y); ctx.lineTo(x + w, y + h / 2); ctx.lineTo(x + w - c, y + h); ctx.lineTo(x + c, y + h); ctx.lineTo(x, y + h / 2); ctx.closePath(); };
+    ctx.save();
+    chamfer(px, py, pw, ph, 0.18);
+    ctx.fillStyle = 'rgba(10,18,28,0.92)'; ctx.fill(); ctx.strokeStyle = COL.amber; ctx.lineWidth = 0.045; ctx.stroke();
+    ctx.fillStyle = '#FFFFFF'; ctx.font = font(0.24); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('BREACH TITAN', px + pw / 2, py + 0.2, pw - 0.4);
+    const bx = px + 0.28, bw = pw - 0.56, by = py + 0.38, bh = 0.11;
+    ctx.fillStyle = '#2A3442'; ctx.fillRect(bx, by, bw, bh);
+    ctx.fillStyle = '#FF4D5E'; ctx.fillRect(bx, by, bw * f, bh);
+    ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(bx, by, bw * f, bh * 0.4);
+    if (e.coreOpen) {
+      const tw = 1.7, tx = px + pw / 2 - tw / 2, ty = py - tagH - 0.06;
+      chamfer(tx, ty, tw, tagH, 0.12);
+      ctx.fillStyle = '#1A1408'; ctx.fill(); ctx.strokeStyle = COL.amber; ctx.lineWidth = 0.04; ctx.stroke();
+      ctx.fillStyle = COL.amber; ctx.font = font(0.21);
+      ctx.fillText('⚠ CORE OPEN', tx + tw / 2, ty + tagH / 2 + 0.01, tw - 0.2);
+      // leader line from the plate to the chest core
+      const ef = this.enemyFx.get(e.uid);
+      const cx = p.x + (ef?.facing ?? 1) * def.size * 0.12, cy = p.y - def.size * 0.3;
+      ctx.strokeStyle = COL.amber; ctx.lineWidth = 0.035;
+      ctx.beginPath(); ctx.moveTo(px + pw / 2, py + ph); ctx.lineTo(cx, cy); ctx.stroke();
+      ctx.fillStyle = COL.amber; ctx.beginPath(); ctx.arc(cx, cy, 0.06, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
   }
 
   _drawTransients(ctx, dt) {

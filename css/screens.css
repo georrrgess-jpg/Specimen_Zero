@@ -227,7 +227,7 @@
 .ms-reward .sep { background: var(--amber); }
 .mr-swatch { width: clamp(2.2rem, 9vh, 3.6rem); aspect-ratio: 1; display: grid; place-items: center; background: linear-gradient(135deg, #F2F8FC, #A9C9DD); color: #2A8FA8; clip-path: polygon(15% 0, 100% 0, 100% 85%, 85% 100%, 0 100%, 0 15%); }
 .mr-swatch .ico { width: 60%; height: 60%; }
-.mr-name { font-size: var(--fs-xl); }
+.ms-reward .mr-name { font-size: var(--fs-xl); }
 .ms-reward.locked { --edge: var(--structure); }
 .ms-reward.locked .mr-swatch { background: #2A3A4D; color: var(--ink-3); }
 .ms-reward.locked .mr-name { color: var(--ink-3); }
@@ -261,10 +261,12 @@
 .screen-debrief .scene { --scene-fallback: linear-gradient(#1A2738, #0A121C); --scene-shade: rgba(6, 10, 16, 0.78); filter: blur(3px); }
 .screen-debrief .db-mark { font-size: var(--fs-xl); }
 .db-left { position: absolute; left: calc(var(--safe-l) + 1rem); top: calc(var(--safe-t) + 3.8rem); bottom: calc(var(--safe-b) + max(4.8rem, 24vh)); width: 40vw; }
-.db-snap { position: absolute; inset: 0; }
+.db-snap { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); aspect-ratio: 16 / 9; max-height: 100%; margin: auto; }
+.db-snap > .db-full { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.55; filter: saturate(0.75) brightness(0.85); border: 1px solid rgba(67, 87, 109, 0.8); }
+.db-zoom .db-zoomc { position: absolute; inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px); clip-path: polygon(var(--cut-md) 0, calc(100% - var(--cut-md)) 0, 100% var(--cut-md), 100% calc(100% - var(--cut-md)), calc(100% - var(--cut-md)) 100%, var(--cut-md) 100%, 0 calc(100% - var(--cut-md)), 0 var(--cut-md)); }
 .db-snap > .board-preview { opacity: 0.45; filter: saturate(0.7); }
 .db-hl { position: absolute; border: 3px solid var(--amber); box-shadow: 0 0 0.6rem rgba(255, 186, 73, 0.7); z-index: 2; pointer-events: none; }
-.db-zoom { --edge: var(--amber); --fill: #0C1520; --c1: var(--cut-md); --c2: var(--cut-md); --c3: var(--cut-md); --c4: var(--cut-md); position: absolute; right: -6%; top: 26%; width: 62%; height: 58%; padding: 3px; z-index: 3; filter: drop-shadow(0 0 0.6rem rgba(255, 186, 73, 0.5)); }
+.db-zoom { --edge: var(--amber); --fill: #0C1520; --c1: var(--cut-md); --c2: var(--cut-md); --c3: var(--cut-md); --c4: var(--cut-md); position: absolute; right: -8%; top: 30%; width: 60%; aspect-ratio: 16 / 9; padding: 3px; z-index: 3; filter: drop-shadow(0 0 0.6rem rgba(255, 186, 73, 0.5)); }
 .db-zoom .board-preview { position: absolute; inset: 3px; clip-path: polygon(var(--cut-md) 0, calc(100% - var(--cut-md)) 0, 100% var(--cut-md), 100% calc(100% - var(--cut-md)), calc(100% - var(--cut-md)) 100%, var(--cut-md) 100%, 0 calc(100% - var(--cut-md)), 0 var(--cut-md)); }
 .db-zoom .bp-enemy { width: 20%; }
 .db-right {
@@ -274,7 +276,7 @@
 }
 .screen-debrief[data-result='won'] .db-right, .screen-debrief .db-right:only-child { width: min(70vw, 52rem); }
 .db-banner { --c1: var(--cut-lg); --c2: var(--cut-lg); --c3: var(--cut-lg); --c4: var(--cut-lg); width: 100%; text-align: center; padding: 0.3rem 1rem 0.5rem; }
-.db-banner h1 { margin: 0; font-size: clamp(1.6rem, 9vh, 4.6rem); }
+.db-banner h1 { margin: 0; font-size: clamp(1.4rem, min(9vh, 4.4vw), 4.6rem); white-space: nowrap; }
 .db-banner.red { --edge: var(--red); --fill: linear-gradient(180deg, #2B0D14, #160810); filter: drop-shadow(0 0 0.8rem rgba(255, 75, 92, 0.55)); }
 .db-banner.cyan { --edge: var(--cyan); --fill: linear-gradient(180deg, #0E3A4A, #0A1D29); filter: drop-shadow(0 0 0.8rem rgba(84, 228, 255, 0.5)); }
 .db-banner.steel { --edge: var(--structure-hi); --fill: linear-gradient(180deg, #1C2E44, #111D2C); }
@@ -329,3 +331,5 @@
   .set-row { grid-template-columns: auto 8rem 1fr auto; }
   .set-hint { visibility: hidden; }
 }
+/* zoom sits on the opposite side of the highlighted spot so it never covers it */
+.db-zoom.left { right: auto; left: -4%; top: 44%; }

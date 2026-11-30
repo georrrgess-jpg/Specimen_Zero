@@ -204,7 +204,7 @@
 
 /* boss (p.7) */
 .boss-card { display: grid; justify-items: center; padding: var(--sp-2); position: relative; flex: 1 1 0; min-height: 0; }
-.boss-art { width: 100%; height: 100%; min-height: 0; max-height: 7rem; display: block; }
+.boss-art { width: 100%; height: 100%; min-height: 0; max-height: 12rem; display: block; }
 .boss-name { --edge: var(--amber); --fill: var(--amber); --c1: 0.3rem; --c3: 0.3rem; color: #1D1204; padding: 0.1rem 0.6rem; font-size: var(--fs-md); margin-top: -0.4rem; }
 .core-open { position: absolute; top: 0.3rem; left: 50%; transform: translateX(-50%); animation: pulse 0.9s ease-in-out infinite alternate; }
 .core-open .ico { width: 1em; height: 1em; }
@@ -346,3 +346,8 @@
 #hud-rail .btn-lg { font-size: var(--fs-lg); }
 #hud-rail .start-wave { gap: 0.35em; }
 #hud-rail .start-wave .ico { width: 0.9em; height: 0.9em; flex: none; }
+
+/* in-match toasts: small pills tucked under the strip at the board's top-right wall, never over the lane centre */
+.match-layout .toast-layer { top: calc(var(--top-h) + 0.35rem); left: auto; right: 0.5rem; justify-items: end; gap: 0.25rem; }
+.match-layout .toast { font-size: var(--fs-md); padding: 0.15em 0.8em; --c1: var(--cut-sm); --c3: var(--cut-sm); filter: none; box-shadow: none; }
+.up-headpanel .up-name { font-size: var(--fs-lg); line-height: 1; padding-right: 0.4rem; }

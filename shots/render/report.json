@@ -50,59 +50,59 @@
     {
       "viewport": "844x390@3 (canvas dpr 2)",
       "run": "skipTo=7&plan=dense&auto=1&speed=1",
-      "maxEnemies": 5,
+      "maxEnemies": 6,
       "drawMs": {
         "n": 961,
-        "avg": 0.41,
-        "p95": 0.8,
-        "max": 4.3
+        "avg": 0.45,
+        "p95": 0.7,
+        "max": 4.8
       },
       "drawMsBusiest": {
-        "n": 624,
-        "avg": 0.41,
+        "n": 473,
+        "avg": 0.46,
         "p95": 0.7,
-        "max": 4.2
+        "max": 4.8
       },
       "simMsPerFrame": {
         "n": 961,
         "avg": 0.03,
         "p95": 0.1,
-        "max": 0.3
+        "max": 0.2
       },
       "frameIntervalMs": {
         "n": 961,
         "avg": 16.67,
-        "p95": 16.7,
+        "p95": 16.8,
         "max": 16.8
       }
     },
     {
       "viewport": "2340x1080@1 (canvas dpr 1)",
       "run": "skipTo=7&plan=dense&auto=1&speed=1",
-      "maxEnemies": 5,
+      "maxEnemies": 6,
       "drawMs": {
-        "n": 961,
-        "avg": 0.41,
-        "p95": 0.7,
-        "max": 4.2
+        "n": 960,
+        "avg": 0.47,
+        "p95": 0.8,
+        "max": 5.1
       },
       "drawMsBusiest": {
-        "n": 624,
-        "avg": 0.4,
-        "p95": 0.6,
-        "max": 4.2
+        "n": 472,
+        "avg": 0.46,
+        "p95": 0.7,
+        "max": 5.1
       },
       "simMsPerFrame": {
-        "n": 961,
+        "n": 960,
         "avg": 0.03,
         "p95": 0.1,
-        "max": 0.3
+        "max": 0.4
       },
       "frameIntervalMs": {
-        "n": 961,
-        "avg": 16.68,
+        "n": 960,
+        "avg": 16.67,
         "p95": 16.7,
-        "max": 33.3
+        "max": 16.8
       }
     },
     {
@@ -110,42 +110,33 @@
       "run": "capture=stress",
       "maxEnemies": 42,
       "drawMs": {
-        "n": 559,
-        "avg": 1.3,
-        "p95": 2.1,
-        "max": 171.6
+        "n": 573,
+        "avg": 1.05,
+        "p95": 2.3,
+        "max": 13.7
       },
       "drawMsBusiest": {
-        "n": 559,
-        "avg": 1.3,
-        "p95": 2.1,
-        "max": 171.6
+        "n": 573,
+        "avg": 1.05,
+        "p95": 2.3,
+        "max": 13.7
       },
       "simMsPerFrame": {
-        "n": 559,
-        "avg": 0.07,
+        "n": 573,
+        "avg": 0.09,
         "p95": 0.2,
-        "max": 1.5
+        "max": 5.5
       },
       "frameIntervalMs": {
-        "n": 559,
-        "avg": 17.71,
-        "p95": 33.3,
-        "max": 100
+        "n": 573,
+        "avg": 17.51,
+        "p95": 33.2,
+        "max": 33.4
       }
     }
   ],
   "intrusions": {
-    "844x390": [
-      {
-        "zone": "bottom",
-        "at": [
-          3.2,
-          7.2
-        ],
-        "depth": 0.19
-      }
-    ],
+    "844x390": [],
     "1280x720": [],
     "2340x1080": []
   },

@@ -62,6 +62,7 @@ export class Hud {
   toast(text, kind = 'cyan') {
     const t = h(`div.cf.toast.${kind}`, { role: 'status' }, text);
     this.toastLayer.append(t);
+    while (this.toastLayer.children.length > 2) this.toastLayer.firstElementChild.remove();
     setTimeout(() => t.remove(), 1700);
   }
 
@@ -99,7 +100,9 @@ export class Hud {
 
   // ---------------------------------------------------------------- top strip
   renderTop(view, b) {
-    const mark = h('div.cf.hud-mark', h('span.display', 'Specimen Zero'));
+    // pages 13/14: other sectors put the arena name in the wordmark plate
+    const sector = Data.sectors?.find((x) => x.missions.includes(view.missionId));
+    const mark = h('div.cf.hud-mark', h('span.display', sector && sector.id !== 'specimen_bay' && view.mode !== 'testbay' ? sector.name : 'Specimen Zero'));
     const menu = h('button.cf.icon-btn.hud-menu', { type: 'button', 'aria-label': 'Pause menu' }, icon('pause'));
     onTap(menu, () => this.emit('onMenu'));
     const credits = h('div.pill.credits', { 'aria-label': `Credits ${fmt(b.credits)}` }, icon('coin', 't-amber'), h('span', fmt(b.credits)));
@@ -316,6 +319,8 @@ export class Hud {
   }
 
   sendOpen(view) {
+    if (view.sendWindow) return !!view.sendWindow.open;
+    if (view.boards?.[0]?.sendWindowOpen != null) return !!view.boards[0].sendWindowOpen;
     return view.phase === 'combat' && (view.wave?.current ?? 0) >= SEND_FROM_WAVE && (view.wave?.time ?? 99) < SEND_WINDOW;
   }
 

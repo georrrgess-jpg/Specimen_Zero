@@ -31,13 +31,16 @@ export const PROP_FOR_LANDMARK = {
 };
 
 /** 'cryo.deep_freeze' → 'cryo_deep_freeze'; 'deep_freeze' + 'cryo' → 'cryo_deep_freeze'. */
+// cosmetic ids (content/mastery.js) whose curated art file has a different name
+export const COSMETIC_FILE = { bolt_arc_finish: 'bolt_ember_finish', mortar_tremor_finish: 'mortar_void_finish' };
+
 export function towerFileKey(towerId, branch, cosmetic) {
   if (branch) {
     const short = String(branch).includes('.') ? String(branch).split('.').pop() : String(branch);
     return `${towerId}_${short}`;
   }
   if (cosmetic) {
-    const c = String(cosmetic);
+    const c = COSMETIC_FILE[cosmetic] || String(cosmetic);
     return c.startsWith(towerId + '_') ? c : `${towerId}_${c}`;
   }
   return towerId;

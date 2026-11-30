@@ -67,8 +67,9 @@ function candidates(kind, id, variant) {
 }
 
 /** Equipped cosmetic id ('cryo_glacier_finish') -> sprite variant suffix ('glacier_finish'). */
+const COSMETIC_FILE = { bolt_arc_finish: 'bolt_ember_finish', mortar_tremor_finish: 'mortar_void_finish' };
 export function cosmeticVariant(towerId, cosmeticId) {
-  return cosmeticId ? String(cosmeticId).replace(`${towerId}_`, '') : undefined;
+  return cosmeticId ? String(COSMETIC_FILE[cosmeticId] || cosmeticId).replace(`${towerId}_`, '') : undefined;
 }
 
 export function resolveArt(kind, id, variant) {

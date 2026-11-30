@@ -15,7 +15,7 @@
 
 import { h, onTap } from './dom.js';
 import { BoardPreview } from './boardPreview.js';
-import { Data, progress, applyMatchResult, recordSpecies } from './data.js';
+import { Data, progress, applyMatchResult, recordSpecies, setSetting } from './data.js';
 
 const REASONS = {
   insufficient_funds: 'Not enough credits', pad_occupied: 'Pad occupied', wrong_phase: 'Not now',
@@ -227,7 +227,14 @@ export class MatchController {
     if (reset) onTap(reset, () => this.resetPractice());
     if (retry) onTap(retry, () => this.retryMission());
     onTap(deck, () => this.ctx.router.home());
+    // quick settings, applied live (renderer/audio/HUD listen to sz:settings)
+    const st = this.ui.settings || {};
+    const sound = h('button.cf.btn.btn-ghost.btn-sm.pause-sound', { type: 'button', 'aria-pressed': String((st.sfx ?? 1) > 0) }, (st.sfx ?? 1) > 0 ? 'Sound on' : 'Sound off');
+    const flash = h('button.cf.btn.btn-ghost.btn-sm.pause-flash', { type: 'button', 'aria-pressed': String(!!st.reducedFlash) }, st.reducedFlash ? 'Reduced flash on' : 'Reduced flash off');
+    onTap(sound, () => { const on = (this.ui.settings.sfx ?? 1) > 0; if (on) this._sfx = this.ui.settings.sfx; setSetting('sfx', on ? 0 : (this._sfx || 1)); this.closeModal(); this.pause(true); });
+    onTap(flash, () => { setSetting('reducedFlash', !this.ui.settings.reducedFlash); this.closeModal(); this.pause(true); });
     this.showModal('Paused', null, [resume, reset, retry, deck]);
+    this.modal.querySelector('.modal').append(h('div.row.pause-settings', sound, flash));
     resume.focus();
   }
 

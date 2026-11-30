@@ -10,6 +10,7 @@ import { Data, UPPER, mission, missionRoute, creature, nextMissionId, missionUnl
 import { scene, starsRow } from './common.js';
 
 export default function render(ctx, params = {}) {
+  let snapshotJob = null;
   const d = ctx.mock || !params.result ? mockDebrief(params.kind || 'loss') : params;
   const { mode, missionId } = d;
   const result = d.result || {};
@@ -54,26 +55,31 @@ export default function render(ctx, params = {}) {
   }
   if (result.species?.length) info.push(h('div.cf.db-logrow.label', icon('check', 't-cyan'), 'Specimen log updated'));
 
-  // ---- route snapshot (loss): board thumbnail + zoomed crop at the leak, amber highlight
+  // ---- route snapshot (loss): the real board art (renderer) of the final moment + a zoomed crop where the
+  // defense failed (the costliest creature type furthest along the lane), amber highlight like page 11
   let snapshot = null;
   if (!won && !duel) {
-    const leak = deb.leaks?.[deb.leaks.length - 1] || deb.lastPositions?.[0];
-    const view = { boards: [{ towers: [], pads: [], enemies: (deb.lastPositions || []).map((p, i) => ({ uid: i + 1, type: p.type, x: p.x, y: p.y })) }] };
-    const full = new BoardPreview(route);
-    full.update(view);
-    snapshot = h('div.db-snap', full.el);
-    if (leak) {
-      const W = 5, H = 3.2;
-      const cx = leak.x, cy = leak.y * SQ;
-      const crop = { x: cx - W / 2, y: cy - H / 2, w: W, h: H };
-      const zoom = new BoardPreview(route, { crop });
-      zoom.cover = false;
-      zoom.update(view);
-      const bw = route.board?.w || 16, bh = (route.board?.h || 9) * SQ;
+    const last = deb.lastPositions || [];
+    const costly = deb.costliest?.creature;
+    const pool = last.filter((p) => p.type === costly && (p.frac ?? 0) < 0.97);
+    const focusPt = [...(pool.length ? pool : last)].sort((a, b) => (b.frac ?? 0) - (a.frac ?? 0))[0]
+      || deb.leaks?.[deb.leaks.length - 1] || null;
+    const bw = route.board?.w || 16, bh = (route.board?.h || 9) * SQ;
+    const W = 5, H = W * 9 / 16;
+    const crop = focusPt ? {
+      x: Math.min(bw - W, Math.max(0, focusPt.x - W / 2)), y: Math.min(bh - H, Math.max(0, focusPt.y * SQ - H * 0.6)), w: W, h: H,
+    } : null;
+    snapshot = h('div.db-snap');
+    const full = h('canvas.db-full', { 'aria-hidden': 'true' });
+    const zoomC = crop ? h('canvas.db-zoomc', { 'aria-hidden': 'true' }) : null;
+    if (d.match) snapshot.append(full);
+    else { const bp = new BoardPreview(route); bp.update({ boards: [{ towers: [], pads: [], enemies: last.map((p, i) => ({ uid: i + 1, type: p.type, x: p.x, y: p.y })) }] }); snapshot.append(bp.el); }
+    if (crop) {
       snapshot.append(
         h('div.db-hl', { style: { left: `${(crop.x / bw) * 100}%`, top: `${(crop.y / bh) * 100}%`, width: `${(W / bw) * 100}%`, height: `${(H / bh) * 100}%` } }),
-        h('div.cf.db-zoom', zoom.el));
+        h(`div.cf.db-zoom${crop.x + crop.w / 2 > bw * 0.5 ? '.left' : ''}`, zoomC));
     }
+    snapshotJob = d.match && { match: d.match, full, zoomC, crop, route, view: d.match ? null : { boards: [{ towers: [], pads: [], enemies: last.map((p, i) => ({ uid: i + 1, type: p.type, x: p.x, y: p.y })) }] } };
   }
 
   // ---- actions
@@ -100,10 +106,43 @@ export default function render(ctx, params = {}) {
     actions.push(btn('btn-threat.btn-lg', 'play', 'Retry mission', () => ctx.go('match', { missionId, mode: 'solo' }, { replace: true })));
   }
 
-  return h('section', { 'aria-label': 'Debrief', dataset: { result: res } },
-    scene('arenas/specimen_bay', 'debrief'),
+  const el = h('section', { 'aria-label': 'Debrief', dataset: { result: res } },
+    scene(`arenas/${route.theme || route.id || 'specimen_bay'}`, 'debrief'),
     h('div.db-mark.cf', h('span.display', 'Specimen Zero')),
     h('div.db-left', snapshot),
     h('div.db-right', banner, wavePlate, ...info),
     h('div.db-actions', actions));
+  const stop = snapshotJob ? drawSnapshot(snapshotJob) : null;
+  return { el, destroy: () => stop?.() };
+}
+
+/** Paint the final board with the real renderer into an offscreen 1280x720 canvas, then copy it into the
+ *  snapshot thumbnail and the zoomed crop. Falls back to nothing (just the frame) without a renderer. */
+function drawSnapshot({ match, full, zoomC, crop, route }) {
+  let raf = 0, bv = null, host = null, stopped = false;
+  (async () => {
+    let mod = null;
+    try { mod = await import('../../render/index.js'); } catch { return; }
+    if (stopped || !match) return;
+    host = h('div', { style: { position: 'fixed', left: '-20000px', top: '0', width: '1280px', height: '720px' }, 'aria-hidden': 'true' });
+    document.body.append(host);
+    bv = mod.createBoardView(host, { match, audio: false, options: { hud: { rail: 0, top: 0, tray: 0 }, autoDpr: false, splitCallout: false, maxDpr: 1 } });
+    const view = match.view();
+    const t0 = performance.now();
+    const paint = () => {
+      if (stopped) return;
+      bv.renderer.frame(performance.now(), { view });
+      const src = bv.canvas, L = bv.renderer.layout;
+      const fit = (c) => { const r = c.getBoundingClientRect(); const d = Math.min(2, devicePixelRatio || 1); c.width = Math.max(1, r.width * d); c.height = Math.max(1, r.height * d); return c.getContext('2d'); };
+      const g = fit(full);
+      g.drawImage(src, L.ox * L.dpr, L.oy * L.dpr, L.bw * L.dpr, L.bh * L.dpr, 0, 0, full.width, full.height);
+      if (zoomC && crop) {
+        const z = fit(zoomC);
+        z.drawImage(src, (L.ox + crop.x * L.scale) * L.dpr, (L.oy + crop.y * L.scale) * L.dpr, crop.w * L.scale * L.dpr, crop.h * L.scale * L.dpr, 0, 0, zoomC.width, zoomC.height);
+      }
+      if (performance.now() - t0 < 1500) raf = requestAnimationFrame(paint); // assets stream in; then freeze
+    };
+    raf = requestAnimationFrame(paint);
+  })();
+  return () => { stopped = true; cancelAnimationFrame(raf); bv?.destroy(); host?.remove(); };
 }

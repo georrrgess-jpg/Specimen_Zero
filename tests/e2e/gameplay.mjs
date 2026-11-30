@@ -12,6 +12,7 @@
 //   persist  reload → unlocks, stars, Specimen Log species, mastery counter survive; TEST COUNTER opens a preset
 //   testbay  Test Bay spawn/place/reset leaves localStorage byte-identical
 //   perf     densest wave (bay_2 wave 7) frame time at 844x390 and 2340x1080 (speed 1)
+//   cosmetic earned Glacier Finish equips in Tower Mastery and is drawn in the match; pause-menu settings apply live
 //   layout   HUD/lane intrusions, safe areas, overflow, text size, touch target size at 4 viewports
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -344,6 +345,42 @@ if (want('loss')) {
   await context.close();
 }
 
+// ---- cosmetics + live settings -----------------------------------------------------------------------
+if (want('cosmetic')) {
+  const { context, page } = await openPage(browser, { ...COMPACT, errors });
+  await boot(page, BASE, '');
+  // earned feat (format of src/state/save.js): 12 frozen Splitjaws, Glacier Finish unlocked
+  await page.evaluate((k) => localStorage.setItem(k, JSON.stringify({ v: 1, missions: {}, log: {}, mastery: { cryo_glacier: 12 }, cosmetics: { unlocked: ['cryo_glacier_finish'], equipped: {} }, settings: { sfx: 1, music: 0.6, reducedFlash: false }, appliedResults: [] })), SAVE_KEY);
+  await page.reload(); await page.waitForSelector('body[data-ready="1"]');
+  await mustTap(page, '.deck-nav [aria-label="Tower Mastery"]');
+  await waitScreen(page, 'mastery');
+  check('Tower Mastery shows 12 / 12 and an equippable Glacier Finish', (await page.locator('.mf-prog .display').first().innerText()).replace(/\s/g, '') === '12/12' && await page.locator('.ms-reward:not(.locked)').count() === 1);
+  await mustTap(page, '.ms-reward');
+  await sleep(150);
+  const eq = JSON.parse(await readSave(page)).cosmetics.equipped.cryo;
+  check('equipping Glacier Finish persists in the save', eq === 'cryo_glacier_finish', String(eq));
+  await shot(page, 'mastery_equipped');
+  await mustTap(page, '.ms-back');
+  await goToMatchFromDeck(page);
+  await mustTap(page, '#hud-tray .build-card[data-tower="cryo"]');
+  await tapPad(page, 'p2'); await waitUi(page, 'pendingPad', 'p2');
+  await mustTap(page, '.pane-place .btn-primary');
+  await sleep(600);
+  const key = await page.evaluate(() => { const r = window.SZ.ctl.renderer; const k = r._towerKey('cryo', null); return { k, real: r.assets.isReal(k) }; });
+  check('renderer draws the placed Cryo with cryo_glacier_finish.png', key.k === 'tower:cryo_glacier_finish' && key.real, JSON.stringify(key));
+  await shot(page, 'glacier_finish_in_match');
+  // live settings from the pause menu
+  await mustTap(page, '.hud-menu');
+  await mustTap(page, '.pause-flash');
+  await mustTap(page, '.pause-sound');
+  await sleep(200);
+  const live = await page.evaluate(() => ({ cls: document.documentElement.classList.contains('reduced-flash'), opt: window.SZ.ctl.renderer.opt.reducedFlash, sfx: window.SZ.ctl.audio?.vol?.sfx, ui: window.SZ.ctl.ui.settings }));
+  check('pause menu settings apply live (reduced flash → renderer + HUD, sound off → audio)', live.cls && live.opt === true && live.sfx === 0, JSON.stringify(live));
+  const st = JSON.parse(await readSave(page)).settings;
+  check('settings persist in the save', st.reducedFlash === true && st.sfx === 0, JSON.stringify(st));
+  await context.close();
+}
+
 // ---- Test Bay: never touches the save ----------------------------------------------------------------
 if (want('testbay')) {
   const { context, page } = await openPage(browser, { width: 1280, height: 720, errors, storageState: winState || undefined });
@@ -416,13 +453,19 @@ if (want('layout')) {
     { width: 640, height: 360, notch: false }, { width: 844, height: 390, notch: true },
     { width: 1280, height: 720, notch: false }, { width: 2340, height: 1080, notch: true },
   ];
-  for (const vp of VPS) {
+  const EDGE_PAD = { bay_1: 'p8', hydro_1: 'h8', ext_1: 'e7' };
+  for (const vp of VPS) for (const mid of ['bay_1', 'hydro_1', 'ext_1']) {
     const { context, page } = await openPage(browser, { width: vp.width, height: vp.height, errors });
     await boot(page, BASE, vp.notch ? '?notch=1' : '');
-    await goToMatchFromDeck(page);
-    // arm a card and open the place pane near the right/bottom edge (placement near viewport edges)
+    if (mid === 'bay_1') await goToMatchFromDeck(page);
+    else {
+      // layout-only check: open the sector's mission directly (unlock flow is covered by win/persist)
+      await page.evaluate((m) => window.SZ.router.go('loadout', { missionId: m, mode: 'solo' }), mid);
+      await waitScreen(page, 'loadout'); await mustTap(page, '.loadout-body .deploy'); await waitScreen(page, 'match'); await waitMatch(page);
+    }
+    // arm a card and open the place pane on an edge pad (placement near viewport edges)
     await mustTap(page, '#hud-tray .build-card[data-tower="cryo"]');
-    await tapPad(page, 'p8');
+    await tapPad(page, EDGE_PAD[mid]);
     await sleep(250);
     const v = await view(page);
     const L = await page.evaluate(() => {
@@ -446,17 +489,21 @@ if (want('layout')) {
       }
       return {
         scale: +r.layout.scale.toFixed(1), board: [Math.round(r.layout.bw), Math.round(r.layout.bh)], overlay: r.layout.overlay,
+        // board-edge clipping (route data): pads / gates whose drawn footprint leaves the 16x9 board
+        edgeClip: [...r.route.pads.filter((p) => p.x - 0.55 < 0 || p.x + 0.55 > r.route.board.w).map((p) => `pad ${p.id} x=${p.x}`),
+          ...[r.route.entry, r.route.exit].filter((g) => g && (g.x < 0.9 || g.x > r.route.board.w - 0.9)).map((g) => `gate ${g.label} x=${g.x}`)],
         intrusions: r.intrusions, hscroll: document.scrollingElement.scrollWidth > W + 1, small, outside, tinyText,
       };
     });
-    const id = `${vp.width}x${vp.height}${vp.notch ? ' notch' : ''}`;
+    const id = `${mid} ${vp.width}x${vp.height}${vp.notch ? ' notch' : ''}`;
     report.layout.push({ id, ...L, pane: v.pane });
-    await shot(page, `layout_place_${vp.width}x${vp.height}`);
+    await shot(page, `layout_${mid}_${vp.width}x${vp.height}`);
     check(`layout ${id}: lane/gates/pads clear of strip, tray and rail`, L.intrusions.length === 0, JSON.stringify(L.intrusions));
+    if (L.edgeClip.length) console.log(`WARN  layout ${id}: drawn off the board edge (route data, needs SIM): ${L.edgeClip.join(', ')}`);
     check(`layout ${id}: no horizontal scroll, controls inside safe area`, !L.hscroll && !L.outside.length, L.outside.join(','));
     check(`layout ${id}: touch targets ≥ 44 px`, !L.small.length, L.small.join(', '));
     check(`layout ${id}: text ≥ 11 px`, !L.tinyText.length, L.tinyText.slice(0, 5).join(', '));
-    check(`layout ${id}: place pane opens in the rail for an edge pad`, v.pane === 'place' && v.ui.pendingPad === 'p8', `pane ${v.pane} tile ${L.scale}px board ${L.board.join('x')}`);
+    check(`layout ${id}: place pane opens in the rail for an edge pad`, v.pane === 'place' && v.ui.pendingPad === EDGE_PAD[mid], `pane ${v.pane} tile ${L.scale}px board ${L.board.join('x')}`);
     await context.close();
   }
 }

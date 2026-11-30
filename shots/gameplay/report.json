@@ -181,6 +181,31 @@
       "detail": ""
     },
     {
+      "name": "Tower Mastery shows 12 / 12 and an equippable Glacier Finish",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "equipping Glacier Finish persists in the save",
+      "ok": true,
+      "detail": "cryo_glacier_finish"
+    },
+    {
+      "name": "renderer draws the placed Cryo with cryo_glacier_finish.png",
+      "ok": true,
+      "detail": "{\"k\":\"tower:cryo_glacier_finish\",\"real\":true}"
+    },
+    {
+      "name": "pause menu settings apply live (reduced flash → renderer + HUD, sound off → audio)",
+      "ok": true,
+      "detail": "{\"cls\":true,\"opt\":true,\"sfx\":0,\"ui\":{\"sfx\":0,\"music\":0.6,\"reducedFlash\":true,\"speed\":1}}"
+    },
+    {
+      "name": "settings persist in the save",
+      "ok": true,
+      "detail": "{\"sfx\":0,\"music\":0.6,\"reducedFlash\":true,\"speed\":1}"
+    },
+    {
       "name": "Test Bay opens from the Command Deck",
       "ok": true,
       "detail": "testbay credits 400"
@@ -198,105 +223,305 @@
     {
       "name": "perf: densest wave measured at 844x390 and 2340x1080",
       "ok": true,
-      "detail": "844x390 dpr2 avg 16.67 p95 16.8; 2340x1080 notch dpr1 avg 16.67 p95 16.7"
+      "detail": "844x390 dpr2 avg 16.67 p95 16.7; 2340x1080 notch dpr1 avg 16.67 p95 16.8"
     },
     {
-      "name": "layout 640x360: lane/gates/pads clear of strip, tray and rail",
+      "name": "layout bay_1 640x360: lane/gates/pads clear of strip, tray and rail",
       "ok": true,
       "detail": "[]"
     },
     {
-      "name": "layout 640x360: no horizontal scroll, controls inside safe area",
+      "name": "layout bay_1 640x360: no horizontal scroll, controls inside safe area",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "layout 640x360: touch targets ≥ 44 px",
+      "name": "layout bay_1 640x360: touch targets ≥ 44 px",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "layout 640x360: text ≥ 11 px",
-      "ok": false,
-      "detail": "100 10.32px, 120 10.32px, 160 10.32px"
+      "name": "layout bay_1 640x360: text ≥ 11 px",
+      "ok": true,
+      "detail": ""
     },
     {
-      "name": "layout 640x360: place pane opens in the rail for an edge pad",
+      "name": "layout bay_1 640x360: place pane opens in the rail for an edge pad",
       "ok": true,
       "detail": "pane place tile 29px board 464x261"
     },
     {
-      "name": "layout 844x390 notch: lane/gates/pads clear of strip, tray and rail",
+      "name": "layout hydro_1 640x360: lane/gates/pads clear of strip, tray and rail",
       "ok": true,
       "detail": "[]"
     },
     {
-      "name": "layout 844x390 notch: no horizontal scroll, controls inside safe area",
+      "name": "layout hydro_1 640x360: no horizontal scroll, controls inside safe area",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "layout 844x390 notch: touch targets ≥ 44 px",
+      "name": "layout hydro_1 640x360: touch targets ≥ 44 px",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "layout 844x390 notch: text ≥ 11 px",
+      "name": "layout hydro_1 640x360: text ≥ 11 px",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "layout 844x390 notch: place pane opens in the rail for an edge pad",
+      "name": "layout hydro_1 640x360: place pane opens in the rail for an edge pad",
+      "ok": true,
+      "detail": "pane place tile 29px board 464x261"
+    },
+    {
+      "name": "layout ext_1 640x360: lane/gates/pads clear of strip, tray and rail",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "layout ext_1 640x360: no horizontal scroll, controls inside safe area",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout ext_1 640x360: touch targets ≥ 44 px",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout ext_1 640x360: text ≥ 11 px",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout ext_1 640x360: place pane opens in the rail for an edge pad",
+      "ok": true,
+      "detail": "pane place tile 29px board 464x261"
+    },
+    {
+      "name": "layout bay_1 844x390 notch: lane/gates/pads clear of strip, tray and rail",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "layout bay_1 844x390 notch: no horizontal scroll, controls inside safe area",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout bay_1 844x390 notch: touch targets ≥ 44 px",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout bay_1 844x390 notch: text ≥ 11 px",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout bay_1 844x390 notch: place pane opens in the rail for an edge pad",
       "ok": true,
       "detail": "pane place tile 35.3px board 565x318"
     },
     {
-      "name": "layout 1280x720: lane/gates/pads clear of strip, tray and rail",
+      "name": "layout hydro_1 844x390 notch: lane/gates/pads clear of strip, tray and rail",
       "ok": true,
       "detail": "[]"
     },
     {
-      "name": "layout 1280x720: no horizontal scroll, controls inside safe area",
+      "name": "layout hydro_1 844x390 notch: no horizontal scroll, controls inside safe area",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "layout 1280x720: touch targets ≥ 44 px",
+      "name": "layout hydro_1 844x390 notch: touch targets ≥ 44 px",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "layout 1280x720: text ≥ 11 px",
+      "name": "layout hydro_1 844x390 notch: text ≥ 11 px",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "layout 1280x720: place pane opens in the rail for an edge pad",
+      "name": "layout hydro_1 844x390 notch: place pane opens in the rail for an edge pad",
+      "ok": true,
+      "detail": "pane place tile 35.3px board 565x318"
+    },
+    {
+      "name": "layout ext_1 844x390 notch: lane/gates/pads clear of strip, tray and rail",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "layout ext_1 844x390 notch: no horizontal scroll, controls inside safe area",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout ext_1 844x390 notch: touch targets ≥ 44 px",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout ext_1 844x390 notch: text ≥ 11 px",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout ext_1 844x390 notch: place pane opens in the rail for an edge pad",
+      "ok": true,
+      "detail": "pane place tile 35.3px board 565x318"
+    },
+    {
+      "name": "layout bay_1 1280x720: lane/gates/pads clear of strip, tray and rail",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "layout bay_1 1280x720: no horizontal scroll, controls inside safe area",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout bay_1 1280x720: touch targets ≥ 44 px",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout bay_1 1280x720: text ≥ 11 px",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout bay_1 1280x720: place pane opens in the rail for an edge pad",
       "ok": true,
       "detail": "pane place tile 63.2px board 1011x569"
     },
     {
-      "name": "layout 2340x1080 notch: lane/gates/pads clear of strip, tray and rail",
+      "name": "layout hydro_1 1280x720: lane/gates/pads clear of strip, tray and rail",
       "ok": true,
       "detail": "[]"
     },
     {
-      "name": "layout 2340x1080 notch: no horizontal scroll, controls inside safe area",
+      "name": "layout hydro_1 1280x720: no horizontal scroll, controls inside safe area",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "layout 2340x1080 notch: touch targets ≥ 44 px",
+      "name": "layout hydro_1 1280x720: touch targets ≥ 44 px",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "layout 2340x1080 notch: text ≥ 11 px",
+      "name": "layout hydro_1 1280x720: text ≥ 11 px",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "layout 2340x1080 notch: place pane opens in the rail for an edge pad",
+      "name": "layout hydro_1 1280x720: place pane opens in the rail for an edge pad",
+      "ok": true,
+      "detail": "pane place tile 63.2px board 1011x569"
+    },
+    {
+      "name": "layout ext_1 1280x720: lane/gates/pads clear of strip, tray and rail",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "layout ext_1 1280x720: no horizontal scroll, controls inside safe area",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout ext_1 1280x720: touch targets ≥ 44 px",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout ext_1 1280x720: text ≥ 11 px",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout ext_1 1280x720: place pane opens in the rail for an edge pad",
+      "ok": true,
+      "detail": "pane place tile 63.2px board 1011x569"
+    },
+    {
+      "name": "layout bay_1 2340x1080 notch: lane/gates/pads clear of strip, tray and rail",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "layout bay_1 2340x1080 notch: no horizontal scroll, controls inside safe area",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout bay_1 2340x1080 notch: touch targets ≥ 44 px",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout bay_1 2340x1080 notch: text ≥ 11 px",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout bay_1 2340x1080 notch: place pane opens in the rail for an edge pad",
+      "ok": true,
+      "detail": "pane place tile 110px board 1760x990"
+    },
+    {
+      "name": "layout hydro_1 2340x1080 notch: lane/gates/pads clear of strip, tray and rail",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "layout hydro_1 2340x1080 notch: no horizontal scroll, controls inside safe area",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout hydro_1 2340x1080 notch: touch targets ≥ 44 px",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout hydro_1 2340x1080 notch: text ≥ 11 px",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout hydro_1 2340x1080 notch: place pane opens in the rail for an edge pad",
+      "ok": true,
+      "detail": "pane place tile 110px board 1760x990"
+    },
+    {
+      "name": "layout ext_1 2340x1080 notch: lane/gates/pads clear of strip, tray and rail",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "layout ext_1 2340x1080 notch: no horizontal scroll, controls inside safe area",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout ext_1 2340x1080 notch: touch targets ≥ 44 px",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout ext_1 2340x1080 notch: text ≥ 11 px",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout ext_1 2340x1080 notch: place pane opens in the rail for an edge pad",
       "ok": true,
       "detail": "pane place tile 110px board 1760x990"
     }
@@ -304,26 +529,28 @@
   "perf": [
     {
       "label": "844x390 dpr2",
-      "frames": 364,
-      "avgMs": 16.67,
-      "p95Ms": 16.8,
-      "maxMs": 16.8,
-      "enemies": 8,
-      "drawMsLast": 0.4
-    },
-    {
-      "label": "2340x1080 notch dpr1",
-      "frames": 364,
+      "frames": 363,
       "avgMs": 16.67,
       "p95Ms": 16.7,
       "maxMs": 16.8,
       "enemies": 8,
-      "drawMsLast": 0.4
+      "workAvgMs": 0.7,
+      "workP95Ms": 1.1
+    },
+    {
+      "label": "2340x1080 notch dpr1",
+      "frames": 367,
+      "avgMs": 16.67,
+      "p95Ms": 16.8,
+      "maxMs": 16.8,
+      "enemies": 9,
+      "workAvgMs": 0.62,
+      "workP95Ms": 1
     }
   ],
   "layout": [
     {
-      "id": "640x360",
+      "id": "bay_1 640x360",
       "scale": 29,
       "board": [
         464,
@@ -334,19 +561,64 @@
         "bottom": 8.913793103448276,
         "right": 16
       },
+      "edgeClip": [
+        "pad p10 x=0.4"
+      ],
       "intrusions": [],
       "hscroll": false,
       "small": [],
       "outside": [],
-      "tinyText": [
-        "100 10.32px",
-        "120 10.32px",
-        "160 10.32px"
-      ],
+      "tinyText": [],
       "pane": "place"
     },
     {
-      "id": "844x390 notch",
+      "id": "hydro_1 640x360",
+      "scale": 29,
+      "board": [
+        464,
+        261
+      ],
+      "overlay": {
+        "top": -0.39655172413793105,
+        "bottom": 8.913793103448276,
+        "right": 16
+      },
+      "edgeClip": [
+        "pad h9 x=0.4",
+        "pad h10 x=0.2"
+      ],
+      "intrusions": [],
+      "hscroll": false,
+      "small": [],
+      "outside": [],
+      "tinyText": [],
+      "pane": "place"
+    },
+    {
+      "id": "ext_1 640x360",
+      "scale": 29,
+      "board": [
+        464,
+        261
+      ],
+      "overlay": {
+        "top": -0.39655172413793105,
+        "bottom": 8.913793103448276,
+        "right": 16
+      },
+      "edgeClip": [
+        "pad e7 x=0.3",
+        "gate EVAC x=0.6"
+      ],
+      "intrusions": [],
+      "hscroll": false,
+      "small": [],
+      "outside": [],
+      "tinyText": [],
+      "pane": "place"
+    },
+    {
+      "id": "bay_1 844x390 notch",
       "scale": 35.3,
       "board": [
         565,
@@ -357,6 +629,9 @@
         "bottom": 7.950000000000001,
         "right": 16.33888888888889
       },
+      "edgeClip": [
+        "pad p10 x=0.4"
+      ],
       "intrusions": [],
       "hscroll": false,
       "small": [],
@@ -365,7 +640,53 @@
       "pane": "place"
     },
     {
-      "id": "1280x720",
+      "id": "hydro_1 844x390 notch",
+      "scale": 35.3,
+      "board": [
+        565,
+        318
+      ],
+      "overlay": {
+        "top": 0.05000000000000039,
+        "bottom": 7.950000000000001,
+        "right": 16.33888888888889
+      },
+      "edgeClip": [
+        "pad h9 x=0.4",
+        "pad h10 x=0.2"
+      ],
+      "intrusions": [],
+      "hscroll": false,
+      "small": [],
+      "outside": [],
+      "tinyText": [],
+      "pane": "place"
+    },
+    {
+      "id": "ext_1 844x390 notch",
+      "scale": 35.3,
+      "board": [
+        565,
+        318
+      ],
+      "overlay": {
+        "top": 0.05000000000000039,
+        "bottom": 7.950000000000001,
+        "right": 16.33888888888889
+      },
+      "edgeClip": [
+        "pad e7 x=0.3",
+        "gate EVAC x=0.6"
+      ],
+      "intrusions": [],
+      "hscroll": false,
+      "small": [],
+      "outside": [],
+      "tinyText": [],
+      "pane": "place"
+    },
+    {
+      "id": "bay_1 1280x720",
       "scale": 63.2,
       "board": [
         1011,
@@ -376,6 +697,9 @@
         "bottom": 8.607072205736895,
         "right": 16
       },
+      "edgeClip": [
+        "pad p10 x=0.4"
+      ],
       "intrusions": [],
       "hscroll": false,
       "small": [],
@@ -384,7 +708,53 @@
       "pane": "place"
     },
     {
-      "id": "2340x1080 notch",
+      "id": "hydro_1 1280x720",
+      "scale": 63.2,
+      "board": [
+        1011,
+        569
+      ],
+      "overlay": {
+        "top": -0.14910979228486648,
+        "bottom": 8.607072205736895,
+        "right": 16
+      },
+      "edgeClip": [
+        "pad h9 x=0.4",
+        "pad h10 x=0.2"
+      ],
+      "intrusions": [],
+      "hscroll": false,
+      "small": [],
+      "outside": [],
+      "tinyText": [],
+      "pane": "place"
+    },
+    {
+      "id": "ext_1 1280x720",
+      "scale": 63.2,
+      "board": [
+        1011,
+        569
+      ],
+      "overlay": {
+        "top": -0.14910979228486648,
+        "bottom": 8.607072205736895,
+        "right": 16
+      },
+      "edgeClip": [
+        "pad e7 x=0.3",
+        "gate EVAC x=0.6"
+      ],
+      "intrusions": [],
+      "hscroll": false,
+      "small": [],
+      "outside": [],
+      "tinyText": [],
+      "pane": "place"
+    },
+    {
+      "id": "bay_1 2340x1080 notch",
       "scale": 110,
       "board": [
         1760,
@@ -395,6 +765,55 @@
         "bottom": 7.950000000000001,
         "right": 16.73416501887471
       },
+      "edgeClip": [
+        "pad p10 x=0.4"
+      ],
+      "intrusions": [],
+      "hscroll": false,
+      "small": [],
+      "outside": [],
+      "tinyText": [],
+      "pane": "place"
+    },
+    {
+      "id": "hydro_1 2340x1080 notch",
+      "scale": 110,
+      "board": [
+        1760,
+        990
+      ],
+      "overlay": {
+        "top": 0.04999999999999998,
+        "bottom": 7.950000000000001,
+        "right": 16.73416501887471
+      },
+      "edgeClip": [
+        "pad h9 x=0.4",
+        "pad h10 x=0.2"
+      ],
+      "intrusions": [],
+      "hscroll": false,
+      "small": [],
+      "outside": [],
+      "tinyText": [],
+      "pane": "place"
+    },
+    {
+      "id": "ext_1 2340x1080 notch",
+      "scale": 110,
+      "board": [
+        1760,
+        990
+      ],
+      "overlay": {
+        "top": 0.04999999999999998,
+        "bottom": 7.950000000000001,
+        "right": 16.73416501887471
+      },
+      "edgeClip": [
+        "pad e7 x=0.3",
+        "gate EVAC x=0.6"
+      ],
       "intrusions": [],
       "hscroll": false,
       "small": [],
@@ -404,7 +823,7 @@
     }
   ],
   "timings": {
-    "bay_1_ms": 7355,
-    "bay_2_ms": 35867
+    "bay_1_ms": 7363,
+    "bay_2_ms": 36346
   }
 }
