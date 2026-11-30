@@ -33,8 +33,8 @@ export default function render(ctx, params = {}) {
       right.append(h('div.cf.panel.ms-feat.empty', h('span.label.muted', 'No feats for this tower yet')));
     }
     for (const f of feats) {
-      const { have, need } = featProgress(f.id);
-      const done = have >= need;
+      const { have, need, unlocked } = featProgress(f.id);
+      const done = unlocked;
       const cos = Data.cosmetics[f.reward] || { name: f.name };
       const frozenFeat = f.when?.frozen || /frozen/i.test(f.text || '');
       right.append(h('div.cf.panel.cyan.ms-feat',

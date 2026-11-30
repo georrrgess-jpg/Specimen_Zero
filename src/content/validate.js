@@ -12,6 +12,7 @@ import { SENDS } from './sends.js';
 import { FEATS, COSMETICS } from './mastery.js';
 import { SPECIES_LOG } from './speciesLog.js';
 import { TESTBAY_PRESETS } from './testbay.js';
+import { BOT_PROFILES } from './bots.js';
 
 const MIN_PAD_CLEARANCE = 1.3;
 const OBJECTIVE_KINDS = new Set(['kill', 'kill_frozen', 'contracts', 'min_lives', 'no_tower']);
@@ -105,7 +106,15 @@ export function validateContent() {
         if (n < ch.count) err(`mission ${m.id}: wave ${wave} has ${n} ${ch.creature}, contract ${ch.id} needs ${ch.count}`);
       }
     }
-    if (m.threat && !(m.threat.hpScale > 0)) err(`mission ${m.id}: threat.hpScale must be > 0`);
+    for (const [name, t] of [['threat', m.threat], ['duel', m.duel]]) {
+      if (!t) continue;
+      if (t.hpScale !== undefined && !(t.hpScale > 0)) err(`mission ${m.id}: ${name}.hpScale must be > 0`);
+      if (t.hpRamp && !(Array.isArray(t.hpRamp) && t.hpRamp.every((x) => x > 0))) err(`mission ${m.id}: ${name}.hpRamp must be positive numbers`);
+      for (const k of Object.keys(t.creatureHp || {})) if (!CREATURES[k]) err(`mission ${m.id}: ${name}.creatureHp unknown creature ${k}`);
+      for (const [k, v] of Object.entries(t.spacing || {})) if (!CREATURES[k] || !(v > 0)) err(`mission ${m.id}: ${name}.spacing bad entry ${k}`);
+      if (name === 'duel' && t.bot && !BOT_PROFILES[t.bot]) err(`mission ${m.id}: unknown bot profile ${t.bot}`);
+      if (t.groupOffsets && !(t.groupOffsets.length >= 4 && t.groupOffsets.every((x, i, a) => i === 0 || x > a[i - 1]))) err(`mission ${m.id}: ${name}.groupOffsets must be increasing, ≥4 entries`);
+    }
     const o = m.objective;
     if (!o || !OBJECTIVE_KINDS.has(o.kind)) err(`mission ${m.id}: bad objective`);
     else if (o.creature && !CREATURES[o.creature]) err(`mission ${m.id}: objective unknown creature`);

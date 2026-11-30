@@ -57,8 +57,8 @@
   --font-ui: 'SZ UI', 'Rajdhani', 'Bahnschrift', 'Segoe UI', Roboto, system-ui, sans-serif;
 
   /* fluid type scale (1rem is set on html from viewport height) */
-  --fs-xs: 0.72rem;
-  --fs-sm: 0.86rem;
+  --fs-xs: max(11px, 0.72rem);
+  --fs-sm: max(11px, 0.86rem);
   --fs-md: 1rem;
   --fs-lg: 1.22rem;
   --fs-xl: 1.55rem;

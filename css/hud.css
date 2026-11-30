@@ -1,42 +1,47 @@
 /* In-match HUD: top strip, bottom build tray, right rail. Board is letterboxed left of the rail / above the tray. */
 
+/* Overlay model (art book p.4/5/7): the board host fills everything left of the rail, full height;
+   the top strip and the build tray OVERLAY the board's top wall / bottom railing. The renderer fits the
+   16x9 board (one uniform scale) so the lane, gates and pads stay between them (render/layout.js fit). */
 .match-layout {
   position: absolute; inset: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--rail-w);
   grid-template-rows: var(--top-h) minmax(0, 1fr) var(--tray-h);
   padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
-  background: linear-gradient(180deg, #0E1824, #0A121C);
+  background: #0A121C;
 }
 
 #hud-top {
   grid-column: 1 / -1; grid-row: 1;
   display: flex; align-items: center; gap: clamp(0.4rem, 1.2vw, 1.2rem);
   padding: 0 var(--sp-2) 0 0;
-  background: linear-gradient(180deg, #13202F, #0C1622);
+  background: linear-gradient(180deg, rgba(19, 32, 47, 0.96), rgba(12, 22, 34, 0.94));
   border-bottom: 1px solid rgba(84, 228, 255, 0.35);
-  position: relative; z-index: 3;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  position: relative; z-index: 4;
   min-width: 0;
 }
 #board-host {
-  grid-column: 1; grid-row: 2;
+  grid-column: 1; grid-row: 1 / -1;
   position: relative; overflow: hidden;
-  background: radial-gradient(ellipse at 50% 40%, #1A2738, #0C1520 75%);
+  background: #0B131E;
   min-width: 0; min-height: 0;
 }
 #hud-overlay {
-  grid-column: 1; grid-row: 2;
+  grid-column: 1; grid-row: 1 / -1;   /* same box as #board-host: --entry-x/y are canvas px */
   position: relative; pointer-events: none; z-index: 2;
 }
 #hud-tray {
   grid-column: 1; grid-row: 3;
   position: relative; z-index: 3;
   display: flex; align-items: stretch; justify-content: center;
-  padding: 0.3rem var(--sp-3) 0.35rem;
-  background: linear-gradient(180deg, rgba(12, 21, 33, 0.6), #0B1420 40%);
-  border-top: 1px solid rgba(67, 87, 109, 0.8);
+  padding: 0.25rem var(--sp-3) 0.3rem;
+  background: none;
   min-width: 0;
+  pointer-events: none;        /* the board stays tappable around the cards */
 }
+#hud-tray > * { pointer-events: auto; }
 #hud-rail {
   grid-column: 2; grid-row: 2 / 4;
   position: relative; z-index: 3;
@@ -77,7 +82,23 @@
 .hud-menu { flex: none; }
 
 /* ---- tray ---- */
-.tray-cards { display: flex; gap: clamp(0.4rem, 1.4vw, 1.2rem); align-items: stretch; justify-content: center; min-width: 0; max-width: 100%; }
+.tray-cards {
+  position: relative;
+  display: flex; gap: clamp(0.4rem, 1.4vw, 1.2rem); align-items: stretch; justify-content: center; min-width: 0; max-width: 100%;
+  padding: 0 clamp(0.8rem, 2.4vw, 2.2rem);
+}
+/* angled dark plate behind the three cards (p.4); the railing art shows on either side */
+.tray-cards::before {
+  content: ''; position: absolute; z-index: -1;
+  inset: -0.3rem 0 -0.35rem;
+  background: linear-gradient(180deg, rgba(14, 25, 38, 0.9), rgba(9, 16, 25, 0.96));
+  clip-path: polygon(1.4rem 0, calc(100% - 1.4rem) 0, 100% 100%, 0 100%);
+  border-top: 1px solid rgba(84, 228, 255, 0.4);
+}
+.tray-cards::after {
+  content: ''; position: absolute; z-index: -1; left: 1.4rem; right: 1.4rem; top: -0.3rem; height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(84, 228, 255, 0.55), transparent);
+}
 .build-card {
   --edge: linear-gradient(160deg, var(--cyan), var(--cyan-dim));
   --fill: linear-gradient(180deg, #14263A, #0D1A28);
@@ -306,3 +327,22 @@
 .pack-card.selected { grid-template-columns: 1fr; }
 .pack-card.selected .pk-count { justify-content: flex-end; }
 @media (max-height: 430px) { .pack-card.selected { grid-template-columns: minmax(var(--touch), 1fr) auto; } .pack-card.selected .pk-name { display: none; } }
+
+/* compact landscape phones: slimmer strip and tray so the board can be as large as possible */
+@media (max-height: 430px) {
+  .match-layout { --top-h: 38px; --tray-h: 52px; }
+  .hud-menu { align-self: flex-start; position: relative; z-index: 5; }
+  .hud-mark { font-size: var(--fs-md); padding-right: 1.2rem; }
+  .wave { font-size: var(--fs-md); }
+  .credits { font-size: var(--fs-lg); }
+  .build-card { min-height: var(--touch); padding-top: 0; padding-bottom: 0; }
+}
+@media (max-height: 380px) {
+  .hud-mark { display: none; }
+}
+
+/* rail buttons never overflow the rail (START WAVE at 1280x720 used to clip) */
+#hud-rail .btn { max-width: 100%; padding-left: 0.5em; padding-right: 0.5em; white-space: nowrap; overflow: hidden; }
+#hud-rail .btn-lg { font-size: var(--fs-lg); }
+#hud-rail .start-wave { gap: 0.35em; }
+#hud-rail .start-wave .ico { width: 0.9em; height: 0.9em; flex: none; }

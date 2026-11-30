@@ -1,0 +1,410 @@
+{
+  "checks": [
+    {
+      "name": "fresh profile has no save",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Containment → Sector Chart → Loadout → Deploy opens bay_1 (training)",
+      "ok": true,
+      "detail": "bay_1 deploy 240"
+    },
+    {
+      "name": "double-tap Confirm places one Cryo for 100",
+      "ok": true,
+      "detail": "towers 1, credits 140"
+    },
+    {
+      "name": "240 → Cryo + Bolt = 20 left",
+      "ok": true,
+      "detail": "credits 20"
+    },
+    {
+      "name": "unaffordable Mortar: card shows price 160, toast names it, nothing selected or spent",
+      "ok": true,
+      "detail": "toast \"Not enough credits · Seismic Mortar 160\" price \"160\""
+    },
+    {
+      "name": "tap on occupied pad selects the tower (upgrade pane), no build",
+      "ok": true,
+      "detail": "pane upgrade"
+    },
+    {
+      "name": "bay_1 training won through the UI",
+      "ok": true,
+      "detail": "lives 20/20, credits per intermission 20→100→60→170"
+    },
+    {
+      "name": "wave pay: 20 → 100 after wave 1 (nothing else bought)",
+      "ok": true,
+      "detail": "20→100→60→170"
+    },
+    {
+      "name": "bay_1 clear saved with stars",
+      "ok": true,
+      "detail": "{\"bay_1\":{\"cleared\":true,\"stars\":[true,true,true]}}"
+    },
+    {
+      "name": "result applied once (appliedResults has 1 id)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "NEXT MISSION opens bay_2 (8 waves)",
+      "ok": true,
+      "detail": "bay_2 8"
+    },
+    {
+      "name": "bay_2: full 8-wave solo run won through the UI",
+      "ok": true,
+      "detail": "lives 11/20, wave 8"
+    },
+    {
+      "name": "boss EVENT pane shown during wave 8",
+      "ok": true,
+      "detail": "next,boss,boss-shot,contracts"
+    },
+    {
+      "name": "contract offers shown and answered through the rail before waves 3 and 6",
+      "ok": true,
+      "detail": "3,6"
+    },
+    {
+      "name": "bay_2 clear + stars saved; bay_3 unlocked",
+      "ok": true,
+      "detail": "stars on screen 1, save {\"cleared\":true,\"stars\":[true,false,false]}"
+    },
+    {
+      "name": "species log recorded (skitter, hull_crawler, splitjaw, breach_titan)",
+      "ok": true,
+      "detail": "skitter,hull_crawler,splitjaw,splitjaw_offspring,breach_titan"
+    },
+    {
+      "name": "mastery counters accumulated",
+      "ok": true,
+      "detail": "{\"bolt_marksman\":129,\"cryo_glacier\":5,\"mortar_quake\":8}"
+    },
+    {
+      "name": "two real results applied, one each",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "reload keeps the save byte-identical",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "sector chart: bay_3 unlocked after bay_2 clear",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "sector chart shows real stars for bay_2",
+      "ok": true,
+      "detail": "star elements on 1"
+    },
+    {
+      "name": "Specimen Log reveals encountered species after reload",
+      "ok": true,
+      "detail": "5 known"
+    },
+    {
+      "name": "TEST COUNTER opens the Test Bay preset",
+      "ok": true,
+      "detail": "testbay"
+    },
+    {
+      "name": "Tower Mastery shows the real Glacier feat counter",
+      "ok": true,
+      "detail": "screen \"5 / 12\" save 5"
+    },
+    {
+      "name": "loss run starts bay_2",
+      "ok": true,
+      "detail": "bay_2"
+    },
+    {
+      "name": "weak Cryo+Bolt build loses bay_2",
+      "ok": true,
+      "detail": "wave 4"
+    },
+    {
+      "name": "economy through the UI: 20 → 100 → 180 (two wave payouts)",
+      "ok": true,
+      "detail": "20→100→180→260"
+    },
+    {
+      "name": "after wave 3 unspent balance is 260 (contract skipped)",
+      "ok": true,
+      "detail": "20→100→180→260"
+    },
+    {
+      "name": "loss debrief: banner, wave reached, costliest creature, route snapshot",
+      "ok": true,
+      "detail": "{\"banner\":\"CONTAINMENT FAILED\",\"wave\":\"WAVE 4\",\"costly\":\"SKITTER\\n5 LIVES\",\"snap\":true,\"zoom\":true}"
+    },
+    {
+      "name": "loss result applied once (feats/species), mission not cleared",
+      "ok": true,
+      "detail": "{\"cleared\":true,\"stars\":[true,false,false]}"
+    },
+    {
+      "name": "PRACTICE WAVE opens the failed wave in practice mode",
+      "ok": true,
+      "detail": "mode practice wave 3 (failed 4)"
+    },
+    {
+      "name": "practice wave runs",
+      "ok": true,
+      "detail": "combat"
+    },
+    {
+      "name": "RESET restores the recorded start (credits, lives, towers)",
+      "ok": true,
+      "detail": "{\"credits\":260,\"lives\":7,\"towers\":2} vs 260/7/2"
+    },
+    {
+      "name": "practice never touched the save",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "RETRY MISSION starts a fresh bay_2 run",
+      "ok": true,
+      "detail": "solo 240 0"
+    },
+    {
+      "name": "retry did not re-apply the old result",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Test Bay opens from the Command Deck",
+      "ok": true,
+      "detail": "testbay credits 400"
+    },
+    {
+      "name": "Test Bay: spawn + place works",
+      "ok": true,
+      "detail": "enemies 0 towers 3"
+    },
+    {
+      "name": "Test Bay run + reset/retry leaves the stored save byte-identical",
+      "ok": true,
+      "detail": "480 bytes"
+    },
+    {
+      "name": "perf: densest wave measured at 844x390 and 2340x1080",
+      "ok": true,
+      "detail": "844x390 dpr2 avg 16.67 p95 16.8; 2340x1080 notch dpr1 avg 16.67 p95 16.7"
+    },
+    {
+      "name": "layout 640x360: lane/gates/pads clear of strip, tray and rail",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "layout 640x360: no horizontal scroll, controls inside safe area",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout 640x360: touch targets ≥ 44 px",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout 640x360: text ≥ 11 px",
+      "ok": false,
+      "detail": "100 10.32px, 120 10.32px, 160 10.32px"
+    },
+    {
+      "name": "layout 640x360: place pane opens in the rail for an edge pad",
+      "ok": true,
+      "detail": "pane place tile 29px board 464x261"
+    },
+    {
+      "name": "layout 844x390 notch: lane/gates/pads clear of strip, tray and rail",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "layout 844x390 notch: no horizontal scroll, controls inside safe area",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout 844x390 notch: touch targets ≥ 44 px",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout 844x390 notch: text ≥ 11 px",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout 844x390 notch: place pane opens in the rail for an edge pad",
+      "ok": true,
+      "detail": "pane place tile 35.3px board 565x318"
+    },
+    {
+      "name": "layout 1280x720: lane/gates/pads clear of strip, tray and rail",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "layout 1280x720: no horizontal scroll, controls inside safe area",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout 1280x720: touch targets ≥ 44 px",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout 1280x720: text ≥ 11 px",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout 1280x720: place pane opens in the rail for an edge pad",
+      "ok": true,
+      "detail": "pane place tile 63.2px board 1011x569"
+    },
+    {
+      "name": "layout 2340x1080 notch: lane/gates/pads clear of strip, tray and rail",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "layout 2340x1080 notch: no horizontal scroll, controls inside safe area",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout 2340x1080 notch: touch targets ≥ 44 px",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout 2340x1080 notch: text ≥ 11 px",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout 2340x1080 notch: place pane opens in the rail for an edge pad",
+      "ok": true,
+      "detail": "pane place tile 110px board 1760x990"
+    }
+  ],
+  "perf": [
+    {
+      "label": "844x390 dpr2",
+      "frames": 364,
+      "avgMs": 16.67,
+      "p95Ms": 16.8,
+      "maxMs": 16.8,
+      "enemies": 8,
+      "drawMsLast": 0.4
+    },
+    {
+      "label": "2340x1080 notch dpr1",
+      "frames": 364,
+      "avgMs": 16.67,
+      "p95Ms": 16.7,
+      "maxMs": 16.8,
+      "enemies": 8,
+      "drawMsLast": 0.4
+    }
+  ],
+  "layout": [
+    {
+      "id": "640x360",
+      "scale": 29,
+      "board": [
+        464,
+        261
+      ],
+      "overlay": {
+        "top": -0.39655172413793105,
+        "bottom": 8.913793103448276,
+        "right": 16
+      },
+      "intrusions": [],
+      "hscroll": false,
+      "small": [],
+      "outside": [],
+      "tinyText": [
+        "100 10.32px",
+        "120 10.32px",
+        "160 10.32px"
+      ],
+      "pane": "place"
+    },
+    {
+      "id": "844x390 notch",
+      "scale": 35.3,
+      "board": [
+        565,
+        318
+      ],
+      "overlay": {
+        "top": 0.05000000000000039,
+        "bottom": 7.950000000000001,
+        "right": 16.33888888888889
+      },
+      "intrusions": [],
+      "hscroll": false,
+      "small": [],
+      "outside": [],
+      "tinyText": [],
+      "pane": "place"
+    },
+    {
+      "id": "1280x720",
+      "scale": 63.2,
+      "board": [
+        1011,
+        569
+      ],
+      "overlay": {
+        "top": -0.14910979228486648,
+        "bottom": 8.607072205736895,
+        "right": 16
+      },
+      "intrusions": [],
+      "hscroll": false,
+      "small": [],
+      "outside": [],
+      "tinyText": [],
+      "pane": "place"
+    },
+    {
+      "id": "2340x1080 notch",
+      "scale": 110,
+      "board": [
+        1760,
+        990
+      ],
+      "overlay": {
+        "top": 0.04999999999999998,
+        "bottom": 7.950000000000001,
+        "right": 16.73416501887471
+      },
+      "intrusions": [],
+      "hscroll": false,
+      "small": [],
+      "outside": [],
+      "tinyText": [],
+      "pane": "place"
+    }
+  ],
+  "timings": {
+    "bay_1_ms": 7355,
+    "bay_2_ms": 35867
+  }
+}

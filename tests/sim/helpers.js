@@ -124,3 +124,38 @@ export function weakPlanFor(route) {
   const best = sensiblePlanFor(route).build[1].padId;
   return { build: [{ padId: best, towerId: 'bolt' }] };
 }
+
+// Build archetypes for balance regression tests (same generator as the tuning sweeps in README §9).
+const ARCH_BRANCHES = { cryo: ['deep_freeze', 'wide_spray'], bolt: ['piercing', 'rapid'], mortar: ['heavy_shell', 'quake_shell'] };
+export const ARCHETYPES = {
+  monoBolt: ['bolt', 'bolt', 'bolt', 'bolt', 'bolt', 'bolt', 'bolt'],
+  monoMortar: ['mortar', 'mortar', 'mortar', 'mortar', 'mortar', 'mortar'],
+  boltMortar: ['bolt', 'bolt', 'mortar', 'bolt', 'bolt', 'mortar', 'bolt'],
+  cryoBolt: ['cryo', 'bolt', 'bolt', 'cryo', 'bolt', 'bolt', 'bolt'],
+  mix1: ['cryo', 'bolt', 'mortar', 'bolt', 'bolt', 'mortar', 'bolt'],
+  mix2: ['cryo', 'bolt', 'mortar', 'bolt', 'cryo', 'mortar', 'bolt'],
+};
+/** Deterministic archetype build: coverage-ranked pads lightly shuffled by `seed`, upgrades as credits allow. */
+export function archetypePlan(route, arch, seed = 1, upgrades = true) {
+  let s = seed * 9301 + 49297;
+  const rnd = () => ((s = (s * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const pads = route.pads
+    .map((p) => [p.id, coverage(route, p.x, p.y, 5.2, 0.1)])
+    .sort((a, b) => b[1] - a[1])
+    .map((x) => x[0])
+    .slice(0, 8);
+  for (let i = 0; i < pads.length - 1; i++) if (rnd() < 0.4) [pads[i], pads[i + 1]] = [pads[i + 1], pads[i]];
+  const order = ARCHETYPES[arch];
+  const build = [];
+  order.forEach((t, i) => {
+    build.push({ padId: pads[i], towerId: t });
+    if (upgrades && i >= 2) build.push({ upgrade: pads[i - 2], branch: ARCH_BRANCHES[order[i - 2]][rnd() < 0.5 ? 0 : 1] });
+  });
+  return { build, contracts: { 3: rnd() < 0.5 ? 'A' : 'B', 6: rnd() < 0.5 ? 'A' : 'B' } };
+}
+
+/** Duel player policy used in balance tests: sends a Skitter pack whenever affordable with a 60-credit cushion. */
+export function duelPlayerPolicy(m) {
+  const b = m.state.boards[0];
+  if (m.sendWindowOpen() && b.sendCooldown <= 0 && b.towers.length >= 3 && b.credits >= 90) m.sendCreatures({ board: 0, sendId: 'skitter_pack' });
+}

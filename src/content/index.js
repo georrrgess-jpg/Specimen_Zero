@@ -11,3 +11,4 @@ export { FEATS, COSMETICS, getFeat } from './mastery.js';
 export { SPECIES_LOG } from './speciesLog.js';
 export { TESTBAY_PRESETS, getPreset } from './testbay.js';
 export { validateContent } from './validate.js';
+export { BOT_PROFILES, getBotProfile } from './bots.js';

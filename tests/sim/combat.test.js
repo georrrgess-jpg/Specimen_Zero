@@ -1,6 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lab, ticks, tickUntil } from './helpers.js';
+import { TOWERS } from '../../src/content/towers.js';
+import { clearTowerStatsCache } from '../../src/sim/index.js';
+
+// Most mechanics below are checked with instant Bolt hits (brief); Bolt travel/overkill has its own test.
+const BOLT_TRAVEL = TOWERS.bolt.attack.travel;
+TOWERS.bolt.attack.travel = 0;
+clearTowerStatsCache();
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} ≈ ${b}`);
 const enemy = (m, uid) => m.state.boards[0].enemies.find((e) => e.uid === uid);
@@ -115,14 +122,62 @@ test('cryo: multiple jets do not stack progress; longest freeze applies', () => 
 
 test('cryo: losing contact resets unfinished progress', () => {
   const m = lab();
-  m.placeTower({ padId: 'a', towerId: 'cryo' }); // single target
+  m.placeTower({ padId: 'a', towerId: 'cryo' }); // base Jet chills the 2 farthest targets
   const a = m.debugSpawn({ type: 'hull_crawler', dist: 8 }).uid;
   ticks(m, 15);
   assert.ok(enemy(m, a).chillProgress > 0.49);
-  m.debugSpawn({ type: 'hull_crawler', dist: 11 }); // farther along → jet switches
+  m.debugSpawn({ type: 'hull_crawler', dist: 11 }); // two enemies farther along → jet switches off `a`
+  m.debugSpawn({ type: 'hull_crawler', dist: 10.5 });
   m.tick();
   assert.equal(enemy(m, a).chillProgress, 0);
   assert.equal(enemy(m, a).chilled, false);
+});
+
+test('cryo: base Jet chills two targets', () => {
+  const m = lab();
+  m.placeTower({ padId: 'a', towerId: 'cryo' });
+  for (const d of [8, 9, 10]) m.debugSpawn({ type: 'hull_crawler', dist: d });
+  m.drainEvents();
+  ticks(m, 27);
+  assert.equal(m.drainEvents().filter((e) => e.type === 'frozen').length, 2);
+});
+
+test('shatter: hard-frozen creatures take ×frozenDamageTaken damage', async () => {
+  const { RULES } = await import('../../src/content/rules.js');
+  const m = lab();
+  m.placeTower({ padId: 'd', towerId: 'bolt' });
+  const u = m.debugSpawn({ type: 'hull_crawler', dist: 20, frozen: 5 }).uid;
+  m.tick();
+  close(enemy(m, u).hp, 64 - 7 * 0.6 * RULES.frozenDamageTaken);
+});
+
+test('Bolt travel: hits land after the flight time; stacked Bolts overkill a doomed target', () => {
+  TOWERS.bolt.attack.travel = BOLT_TRAVEL;
+  clearTowerStatsCache();
+  try {
+    const m = lab();
+    m.placeTower({ padId: 'd', towerId: 'bolt' });
+    const u = m.debugSpawn({ type: 'hull_crawler', dist: 20, frozen: 30, hp: 1000 }).uid;
+    m.tick();
+    assert.equal(enemy(m, u).hp, 1000);
+    const flight = Math.round(BOLT_TRAVEL * 30);
+    ticks(m, flight - 1);
+    assert.equal(enemy(m, u).hp, 1000);
+    m.tick();
+    assert.ok(enemy(m, u).hp < 1000);
+    // three Bolts fire at a 1-HP skitter on the same tick: one kill, two wasted shots
+    const o = lab();
+    for (const p of ['a', 'b', 'c']) o.placeTower({ padId: p, towerId: 'bolt' });
+    o.debugSpawn({ type: 'skitter', dist: 11, hp: 1, frozen: 30 });
+    o.drainEvents();
+    ticks(o, flight + 2);
+    const ev = o.drainEvents();
+    assert.equal(ev.filter((e) => e.type === 'shotFired').length, 3);
+    assert.equal(ev.filter((e) => e.type === 'hit').length, 1);
+  } finally {
+    TOWERS.bolt.attack.travel = 0;
+    clearTowerStatsCache();
+  }
 });
 
 test('cryo Wide Spray: three targets with independent freeze progress', () => {

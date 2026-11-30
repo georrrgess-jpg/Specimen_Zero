@@ -4,7 +4,8 @@ import { createMatch } from '../../src/sim/index.js';
 import { playToPhase, tickUntil } from './helpers.js';
 
 test('pack spawning: groups open at 0/8/16/24 s, 0.6 s spacing', () => {
-  const m = createMatch({ missionId: 'bay_2', matchId: 'w', lives: 999 });
+  // brief pacing (mission spacing/offset knobs neutralised; covered separately below)
+  const m = createMatch({ missionId: 'bay_2', matchId: 'w', lives: 999, spacing: {}, groupOffsets: [0, 8, 16, 24] });
   m.startWave(); // waves 1–2, then check wave 3 (4 groups)
   playToPhase(m, ['intermission', 'lost']);
   m.startWave(); playToPhase(m, ['intermission', 'lost']);
@@ -60,4 +61,24 @@ test('next-wave preview and Titan flag', () => {
   assert.deepEqual(v.nextWave.groups, [{ type: 'skitter', count: 3 }, { type: 'skitter', count: 4 }, { type: 'skitter', count: 4 }]);
   m.state.wave = 7; m.state.phase = 'intermission';
   assert.equal(m.view().nextWave.boss, true);
+});
+
+test('mission pacing knobs: per-creature spacing and group offsets', () => {
+  const m = createMatch({ missionId: 'bay_2', matchId: 'w2', lives: 999, spacing: { splitjaw: 1.6 }, groupOffsets: [0, 7, 14, 21] });
+  m.state.wave = 2; m.state.phase = 'intermission';
+  const t0 = m.state.tick;
+  m.startWave();
+  const seen = [];
+  for (let i = 0; i < 30 * 23; i++) { m.tick(); seen.push(...m.drainEvents()); }
+  const groups = seen.filter((e) => e.type === 'groupSpawned');
+  assert.deepEqual(groups.map((g) => (g.tick - t0 - 1) / 30), [0, 7, 14, 21]);
+  const sj = seen.filter((e) => e.type === 'enemySpawned' && e.creature === 'splitjaw').slice(0, 2);
+  assert.equal(sj[1].tick - sj[0].tick, 48);
+});
+
+test('hpRamp and creatureHp scale spawned HP per wave and creature', () => {
+  const m = createMatch({ missionId: 'bay_2', matchId: 'w3', hpScale: 2, hpRamp: [0.5, 1, 1.5], creatureHp: { skitter: 3 } });
+  assert.equal(m._hpMult('skitter', 1), 2 * 0.5 * 3);
+  assert.equal(m._hpMult('hull_crawler', 3), 2 * 1.5);
+  assert.equal(m._hpMult('hull_crawler', 8), 2 * 1.5); // past the end → last entry
 });

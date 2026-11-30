@@ -78,95 +78,127 @@ export function missionWaves(id) {
 }
 
 // ---------------- progress (save) ----------------
-// Mock/gallery progress lives in memory; real progress comes from src/state/save.js.
+// Real progress is src/state/save.js (key sz.save.v1, pure mutators + writeSave). Mock/gallery progress
+// lives in memory only. `progress()` is a normalized read-model for the screens; every write goes through
+// save.js and re-reads it, so the screens never hold a stale copy.
 
 function emptyProgress() {
-  return { missions: {}, species: [], feats: {}, equipped: {}, settings: { sfx: 0.8, music: 0.6, reducedFlash: false } };
+  return { missions: {}, species: [], feats: {}, equipped: {}, unlocked: [], settings: { sfx: 1, music: 0.6, reducedFlash: false } };
 }
 
-const UI_KEY = 'sz.ui.v1'; // fallback store for settings/equips until save.js exposes them
+const LEGACY_UI_KEY = 'sz.ui.v1'; // pre-save.js fallback store; migrated once, then removed
 
-function readLocal() {
-  try { return JSON.parse(localStorage.getItem(UI_KEY) || 'null'); } catch { return null; }
-}
-function writeLocal(p) {
-  try { localStorage.setItem(UI_KEY, JSON.stringify({ settings: p.settings, equipped: p.equipped })); } catch { /* private mode */ }
+function rawSave() {
+  const S = Data.save;
+  if (!S?.loadSave) return null;
+  let raw = S.loadSave();
+  // one-time migration of settings/equips the UI stored before save.js existed
+  try {
+    const legacy = JSON.parse(localStorage.getItem(LEGACY_UI_KEY) || 'null');
+    if (legacy) {
+      if (legacy.settings) raw = S.updateSettings(raw, legacy.settings);
+      localStorage.removeItem(LEGACY_UI_KEY);
+      S.writeSave(raw);
+    }
+  } catch { /* storage blocked */ }
+  return raw;
 }
 
-/** Normalized progress: { missions:{[id]:{cleared, stars:[b,b,b]}}, species:[ids], feats:{[id]:n}, equipped:{[tower]:cosmeticId|null}, settings } */
+function writeRaw(raw) {
+  try { Data.save.writeSave(raw); } catch (e) { console.warn('save failed', e); }
+  Data._progress = null;
+  return raw;
+}
+
+/** Normalized progress: { missions:{[id]:{cleared, stars:[b,b,b]}}, species:[ids], feats:{[id]:n},
+ *  equipped:{[tower]:cosmeticId|null}, unlocked:[cosmeticId], settings } */
 export function progress() {
   if (Data._progress) return Data._progress;
-  if (Data.mock) {
-    Data._progress = mock.mockProgress();
+  if (Data.mock || !Data.save) {
+    Data._progress = Data.mock ? mock.mockProgress() : emptyProgress();
+    Data._progress.unlocked ||= [];
     return Data._progress;
   }
+  const raw = rawSave();
   const p = emptyProgress();
-  const s = Data.save;
-  let raw = null;
-  try { raw = s?.loadSave?.() || s?.load?.() || s?.getSave?.() || null; } catch { raw = null; }
-  if (raw) {
-    const ms = raw.missions || raw.campaign?.missions || {};
-    for (const [id, v] of Object.entries(ms)) {
-      const stars = Array.isArray(v.stars) ? v.stars.map(Boolean) : [false, false, false];
-      p.missions[id] = { cleared: !!(v.cleared ?? v.clears ?? stars[0]), stars };
-    }
-    p.species = raw.species ? (Array.isArray(raw.species) ? raw.species : Object.keys(raw.species).filter((k) => raw.species[k])) : (raw.log?.seen || []);
-    p.feats = raw.feats || raw.mastery?.feats || {};
-    if (raw.equipped || raw.cosmetics?.equipped) p.equipped = { ...(raw.equipped || raw.cosmetics.equipped) };
-    if (raw.settings) p.settings = { ...p.settings, ...raw.settings };
-    p._raw = raw;
-  }
-  const local = readLocal();
-  if (local?.settings) p.settings = { ...p.settings, ...local.settings };
-  if (local?.equipped) p.equipped = { ...local.equipped, ...p.equipped };
+  for (const [id, v] of Object.entries(raw.missions || {})) p.missions[id] = { cleared: !!v.cleared, stars: (v.stars || []).map(Boolean) };
+  p.species = Object.keys(raw.log || {}).filter((k) => raw.log[k]);
+  p.feats = { ...(raw.mastery || {}) };
+  p.equipped = { ...(raw.cosmetics?.equipped || {}) };
+  p.unlocked = [...(raw.cosmetics?.unlocked || [])];
+  p.settings = { ...p.settings, ...(raw.settings || {}) };
+  p.lastMission = raw.lastMission || null;
+  p._raw = raw;
   Data._progress = p;
   return p;
 }
 
 export function invalidateProgress() { Data._progress = null; }
 
+const missionOrder = () => Data.sectors.flatMap((s) => s.missions);
+
 export function missionUnlocked(id) {
-  const order = Data.sectors.flatMap((s) => s.missions);
+  if (!id || !Data.missions[id]) return false;
+  const p = progress();
+  if (p._raw && Data.save?.isMissionUnlocked) return Data.save.isMissionUnlocked(p._raw, id);
+  const order = missionOrder();
   const i = order.indexOf(id);
   if (i <= 0) return i === 0;
-  return !!progress().missions[order[i - 1]]?.cleared;
+  return !!p.missions[order[i - 1]]?.cleared;
 }
-export function sectorUnlocked(sector) { return missionUnlocked(sector.missions[0]); }
+export function sectorUnlocked(sector) {
+  const p = progress();
+  if (p._raw && Data.save?.isSectorUnlocked) return Data.save.isSectorUnlocked(p._raw, sector.id);
+  return missionUnlocked(sector.missions[0]);
+}
 
 export function nextMissionId() {
-  const order = Data.sectors.flatMap((s) => s.missions);
+  const order = missionOrder();
   return order.find((id) => missionUnlocked(id) && !progress().missions[id]?.cleared) || order.filter(missionUnlocked).pop() || order[0];
 }
 
 export function featProgress(featId) {
   const f = Data.feats[featId];
   const n = progress().feats[featId];
-  return { have: Math.min(f?.target ?? 0, typeof n === 'number' ? n : (n?.count ?? 0)), need: f?.target ?? 0 };
+  const have = typeof n === 'number' ? n : (n?.count ?? 0);
+  const unlocked = !!(f?.reward && progress().unlocked?.includes(f.reward)) || have >= (f?.target ?? Infinity);
+  return { have: Math.min(f?.target ?? 0, have), need: f?.target ?? 0, unlocked };
 }
 
 export function setSetting(key, value) {
-  const p = progress();
-  p.settings = { ...p.settings, [key]: value };
-  if (!Data.mock) {
-    try { Data.save?.setSetting?.(key, value); } catch { /* keep local */ }
-    writeLocal(p);
+  if (Data.mock || !Data.save) {
+    const p = progress();
+    p.settings = { ...p.settings, [key]: value };
+  } else {
+    writeRaw(Data.save.updateSettings(rawSave(), { [key]: value }));
   }
-  applySettings(p.settings);
+  applySettings(progress().settings);
 }
 
+/** Equip (or unequip with null) a cosmetic. Only unlocked cosmetics can be equipped. Returns true on success. */
 export function setEquipped(towerId, cosmeticId) {
-  const p = progress();
-  p.equipped = { ...p.equipped, [towerId]: cosmeticId };
-  if (!Data.mock) {
-    try { (Data.save?.equipCosmetic || Data.save?.setEquipped)?.(towerId, cosmeticId); } catch { /* keep local */ }
-    writeLocal(p);
+  if (Data.mock || !Data.save) {
+    const p = progress();
+    p.equipped = { ...p.equipped, [towerId]: cosmeticId };
+    return true;
   }
+  const r = Data.save.equipCosmetic(rawSave(), towerId, cosmeticId);
+  if (r.ok) writeRaw(r.save);
+  return !!r.ok;
+}
+
+/** Record species seen during a real match right away (survives quitting or losing). */
+export function recordSpecies(ids) {
+  if (Data.mock || !Data.save || !ids?.length) return;
+  const raw = rawSave();
+  if (ids.every((id) => raw.log?.[id])) return;
+  writeRaw(Data.save.recordSpecies(raw, ids));
 }
 
 export function resetSave() {
   if (!Data.mock) {
-    try { (Data.save?.resetSave || Data.save?.reset || Data.save?.clearSave)?.(); } catch { /* ignore */ }
-    try { localStorage.removeItem('sz.save.v1'); localStorage.removeItem(UI_KEY); } catch { /* ignore */ }
+    try { localStorage.removeItem(Data.save?.SAVE_KEY || 'sz.save.v1'); localStorage.removeItem(LEGACY_UI_KEY); } catch { /* ignore */ }
+    try { Data.save?._resetMemoryStore?.(); } catch { /* ignore */ }
   }
   Data._progress = Data.mock ? { ...emptyProgress() } : null;
   applySettings(progress().settings);
@@ -177,11 +209,18 @@ export function applySettings(s) {
   window.dispatchEvent(new CustomEvent('sz:settings', { detail: { ...s } }));
 }
 
-/** Persist a finished real match once (save.js dedupes by resultId). Practice/Test Bay results are ignored. */
+const appliedThisSession = new Set();
+/** Persist a finished real match once per resultId (save.js also dedupes). Practice/Test Bay results are ignored.
+ *  Returns save.js' { applied, newStars, newlyCleared, unlockedCosmetics } or null. */
 export function applyMatchResult(result) {
-  if (Data.mock || !result || result.practice) return null;
+  if (Data.mock || !Data.save || !result || result.practice || !result.complete) return null;
+  if (appliedThisSession.has(result.resultId)) return { applied: false, newStars: [], newlyCleared: false, unlockedCosmetics: [] };
+  appliedThisSession.add(result.resultId);
   let out = null;
-  try { out = (Data.save?.applyMatchResult || Data.save?.applyResult)?.(result) ?? null; } catch (e) { console.warn('save failed', e); }
+  try {
+    out = Data.save.applyMatchResult(rawSave(), result);
+    if (out.applied || result.species?.length) writeRaw(out.save);
+  } catch (e) { console.warn('save failed', e); }
   invalidateProgress();
-  return out;
+  return out && { applied: out.applied, newStars: out.newStars, newlyCleared: out.newlyCleared, unlockedCosmetics: out.unlockedCosmetics };
 }

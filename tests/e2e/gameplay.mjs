@@ -1,0 +1,470 @@
+// Gameplay playtest through the NORMAL entry point (index.html, fresh profile, touch emulation).
+//   node tests/e2e/gameplay.mjs [win|loss|persist|testbay|economy|perf|layout ...]   (default: all, in order)
+// All game actions are real taps (page.touchscreen.tap) on DOM controls or canvas pads. The in-page reads
+// (window.SZ.ctl.match.view()) only decide WHAT to tap. ?speed=N is a debug time scale used for test speed.
+//
+//   win      Command Deck → Containment → Sector Chart → Loadout → Deploy → bay_1 (4 waves) win → NEXT MISSION
+//            → bay_2 full 8-wave run to a win (contracts before waves 3 and 6, upgrades, boss pane) → debrief stars
+//   economy  240 → Cryo+Bolt = 20; double-tap Confirm/pad can't double-spend; unaffordable card shows price and
+//            changes nothing; occupied pad selects the tower instead of building; wave pay 100 → 180
+//   loss     weak build loses bay_2 → debrief (wave, costliest, snapshot) → PRACTICE WAVE (recorded start state)
+//            → RESET → RETRY MISSION (fresh run); save unchanged by practice; result applied exactly once
+//   persist  reload → unlocks, stars, Specimen Log species, mastery counter survive; TEST COUNTER opens a preset
+//   testbay  Test Bay spawn/place/reset leaves localStorage byte-identical
+//   perf     densest wave (bay_2 wave 7) frame time at 844x390 and 2340x1080 (speed 1)
+//   layout   HUD/lane intrusions, safe areas, overflow, text size, touch target size at 4 viewports
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { start } from '../../tools/serve.mjs';
+import { chromium, openPage, boot, tap, mustTap, waitScreen, waitMatch, view, tapPad, lastToast, readSave, sleep, pct, SAVE_KEY } from './lib.mjs';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const outDir = join(root, 'shots', 'gameplay');
+mkdirSync(outDir, { recursive: true });
+
+const args = process.argv.slice(2);
+const want = (k) => !args.length || args.includes(k);
+const PORT = 8000 + Math.floor(Math.random() * 900) + 50;
+const server = await start(PORT);
+const BASE = `http://localhost:${PORT}`;
+const browser = await chromium.launch();
+const errors = [];
+const checks = [];
+const report = { checks, perf: [], layout: [], timings: {} };
+const COMPACT = { width: 844, height: 390 };
+
+function check(name, ok, detail = '') {
+  checks.push({ name, ok: !!ok, detail: String(detail) });
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  — ' + detail : ''}`);
+}
+async function shot(page, name) { await page.screenshot({ path: join(outDir, `${name}.png`) }); }
+
+const COST = { cryo: 100, bolt: 120, mortar: 160 };
+const UPCOST = { cryo: 90, bolt: 100, mortar: 120 };
+const BRANCH_NAME = { deep_freeze: 'Deep Freeze', wide_spray: 'Wide Spray', piercing: 'Piercing Bolts', rapid: 'Rapid Cycle', heavy_shell: 'Heavy Shell', quake_shell: 'Quake Shell' };
+const SENSIBLE = {
+  build: [
+    { padId: 'p2', towerId: 'cryo' }, { padId: 'p6', towerId: 'bolt' },
+    { padId: 'p5', towerId: 'mortar' }, { upgrade: 'p2', branch: 'deep_freeze' },
+    { padId: 'p3', towerId: 'bolt' }, { upgrade: 'p6', branch: 'rapid' },
+    { padId: 'p7', towerId: 'cryo' }, { upgrade: 'p5', branch: 'heavy_shell' },
+    { padId: 'p1', towerId: 'bolt' }, { upgrade: 'p3', branch: 'piercing' },
+    { padId: 'p9', towerId: 'cryo' }, { padId: 'p4', towerId: 'mortar' },
+  ],
+  contracts: { 3: 0, 6: 1 },
+};
+const WEAK = { build: [{ padId: 'p2', towerId: 'cryo' }, { padId: 'p6', towerId: 'bolt' }], contracts: { 3: 'skip', 6: 'skip' } };
+
+async function waitFor(page, fn, arg, timeout = 5000) {
+  return page.waitForFunction(fn, arg, { timeout, polling: 30 }).then(() => true, () => false);
+}
+const waitUi = (page, key, val, t) => waitFor(page, ([k, v]) => window.SZ?.ctl && window.SZ.ctl.ui[k] === v, [key, val], t);
+
+/** Build one plan item through the UI. Returns true when done (or impossible), false when unaffordable for now. */
+async function buildItem(page, item, v) {
+  if (item.upgrade) {
+    const t = v.towers.find((x) => x.padId === item.upgrade);
+    if (!t || t.branch) return true;
+    if (v.credits < UPCOST[t.towerId]) return false;
+    await tapPad(page, t.padId, { tower: true });
+    if (!(await waitUi(page, 'selectedTower', t.uid, 2000))) return false;
+    const ok = await tap(page, `.pane-upgrade .branch[aria-label^="${BRANCH_NAME[item.branch]}"]`, { timeout: 2000 });
+    const done = ok && await waitFor(page, (uid) => window.SZ.ctl.match.view().boards[0].towers.find((x) => x.uid === uid)?.branch, t.uid, 3000);
+    await tap(page, '.pane-upgrade .pane-close', { timeout: 500 });
+    return !!done;
+  }
+  const pad = v.pads.find((p) => p.id === item.padId);
+  if (!pad || pad.towerUid != null) return true;
+  if (v.credits < COST[item.towerId]) return false;
+  await mustTap(page, `#hud-tray .build-card[data-tower="${item.towerId}"]`);
+  if (!(await waitUi(page, 'selectedCard', item.towerId, 2000))) return false;
+  await tapPad(page, item.padId);
+  if (!(await waitUi(page, 'pendingPad', item.padId, 2000))) return false;
+  await mustTap(page, '.pane-place .btn-primary');
+  return waitFor(page, (id) => window.SZ.ctl.match.view().boards[0].pads.find((p) => p.id === id)?.towerUid != null, item.padId, 3000);
+}
+
+/**
+ * Play the live match on screen until it ends. Builds the plan in order whenever affordable, answers contract
+ * offers, taps START WAVE. Hooks: onWave(v) once per intermission/deploy, onCombat(v) every poll in combat.
+ */
+async function playMatch(page, plan, { onPre, onCombat, maxMs = 240000 } = {}) {
+  const queue = [...plan.build];
+  const t0 = Date.now();
+  const seenPanes = new Set();
+  const answered = [];
+  let lastPreWave = -1;
+  while (Date.now() - t0 < maxMs) {
+    const v = await view(page);
+    if (!v) { await sleep(100); continue; }
+    seenPanes.add(v.pane);
+    if (v.outcome) return { v, seenPanes, answered };
+    const pre = v.phase === 'deploy' || v.phase === 'intermission';
+    while (queue.length && await buildItem(page, queue[0], await view(page))) queue.shift();
+    if (pre) {
+      if (lastPreWave !== v.wave.current) { lastPreWave = v.wave.current; if (onPre) await onPre(await view(page)); }
+      const v2 = await view(page);
+      if (v2.offer && v2.pane === 'contracts') {
+        const c = plan.contracts[v2.offer.wave];
+        answered.push(v2.offer.wave);
+        if (v2.offer.wave === 3 && !answered.shot) { answered.shot = 1; await shot(page, `contracts_offer_${page.viewportSize().width}`); }
+        if (c === 'skip' || c === undefined) await mustTap(page, '.pane-contracts .btn-ghost');
+        else { await mustTap(page, '.pane-contracts .contract', { nth: c }); await sleep(60); await mustTap(page, '.pane-contracts .btn-primary'); }
+        await sleep(80);
+        continue;
+      }
+      if (v2.pane === 'upgrade' || v2.pane === 'place') { await tap(page, '.pane-close', { timeout: 300 }); await tap(page, '.pane-place .btn-ghost', { timeout: 300 }); }
+      await tap(page, '.start-wave', { timeout: 1500 });
+      await waitFor(page, () => window.SZ.ctl.match.view().phase === 'combat' || window.SZ.ctl.match.view().outcome, null, 3000);
+    } else {
+      if (onCombat) await onCombat(v);
+      await sleep(120);
+    }
+  }
+  throw new Error('match timed out');
+}
+
+async function goToMatchFromDeck(page, missionLabel) {
+  await waitScreen(page, 'deck');
+  await mustTap(page, '.deck-main');
+  await waitScreen(page, 'sectors');
+  if (missionLabel) await mustTap(page, `.mission-row[aria-label*="${missionLabel}"]`);
+  await mustTap(page, '.sector-panel .deploy');
+  await waitScreen(page, 'loadout');
+  await mustTap(page, '.loadout-body .deploy');
+  await waitScreen(page, 'match');
+  await waitMatch(page);
+}
+
+// =====================================================================================================
+let winState = null;
+
+if (want('win') || want('economy') || want('persist') || want('perf') || want('loss')) {
+  const { context, page } = await openPage(browser, { ...COMPACT, dpr: 2, errors });
+  await boot(page, BASE, '?speed=12');
+  check('fresh profile has no save', (await readSave(page)) === null);
+  await shot(page, 'deck_fresh');
+
+  // ---- bay_1 training (4 waves), also the economy spot checks -----------------------------------
+  await goToMatchFromDeck(page);
+  let v = await view(page);
+  check('Containment → Sector Chart → Loadout → Deploy opens bay_1 (training)', v.missionId === 'bay_1' && v.phase === 'deploy' && v.credits === 240, `${v.missionId} ${v.phase} ${v.credits}`);
+
+  if (want('economy') || !args.length) {
+    // double-tap Confirm: one tower, one charge
+    await mustTap(page, '#hud-tray .build-card[data-tower="cryo"]');
+    await tapPad(page, 'p2');
+    await waitUi(page, 'pendingPad', 'p2');
+    const box = await page.locator('.pane-place .btn-primary').boundingBox();
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await sleep(250);
+    v = await view(page);
+    check('double-tap Confirm places one Cryo for 100', v.towers.length === 1 && v.credits === 140, `towers ${v.towers.length}, credits ${v.credits}`);
+    // double-tap the pad after confirming the Bolt card
+    await mustTap(page, '#hud-tray .build-card[data-tower="bolt"]');
+    await tapPad(page, 'p6'); await tapPad(page, 'p6');
+    await waitUi(page, 'pendingPad', 'p6');
+    await mustTap(page, '.pane-place .btn-primary');
+    await sleep(200);
+    v = await view(page);
+    check('240 → Cryo + Bolt = 20 left', v.credits === 20 && v.towers.length === 2, `credits ${v.credits}`);
+    await shot(page, 'economy_20_left');
+    // unaffordable card: shows price, changes nothing
+    const saveBefore = JSON.stringify(v);
+    await mustTap(page, '#hud-tray .build-card[data-tower="mortar"]');
+    await sleep(150);
+    const toast = await lastToast(page);
+    const priceShown = await page.locator('#hud-tray .build-card[data-tower="mortar"].poor .bc-price').innerText().catch(() => '');
+    v = await view(page);
+    check('unaffordable Mortar: card shows price 160, toast names it, nothing selected or spent',
+      priceShown.includes('160') && /160/.test(toast) && v.ui.selectedCard === null && v.credits === 20 && JSON.stringify(v) === saveBefore, `toast "${toast}" price "${priceShown}"`);
+    await shot(page, 'economy_denied');
+    // occupied pad: with a card armed, tapping a built pad selects that tower, no build/spend
+    await mustTap(page, '#hud-tray .build-card[data-tower="cryo"]'); // still unaffordable → denied
+    await tapPad(page, 'p2');
+    await sleep(150);
+    v = await view(page);
+    check('tap on occupied pad selects the tower (upgrade pane), no build', v.towers.length === 2 && v.credits === 20 && v.pane === 'upgrade', `pane ${v.pane}`);
+    await tap(page, '.pane-upgrade .pane-close');
+  }
+
+  const t1 = Date.now();
+  const credSeq = [];
+  let r = await playMatch(page, { build: [{ padId: 'p2', towerId: 'cryo' }, { padId: 'p6', towerId: 'bolt' }, { padId: 'p3', towerId: 'bolt' }], contracts: { 3: 0 } },
+    { onPre: async (pv) => credSeq.push(pv.credits) });
+  report.timings.bay_1_ms = Date.now() - t1;
+  check('bay_1 training won through the UI', r.v.outcome?.result === 'won', `lives ${r.v.lives}/${r.v.maxLives}, credits per intermission ${credSeq.join('→')}`);
+  check('wave pay: 20 → 100 after wave 1 (nothing else bought)', credSeq[1] === 100, credSeq.join('→'));
+  await waitScreen(page, 'debrief');
+  await sleep(400);
+  await shot(page, 'debrief_win_bay1');
+  const save1 = JSON.parse(await readSave(page));
+  check('bay_1 clear saved with stars', save1?.missions?.bay_1?.cleared === true && save1.missions.bay_1.stars[0] === true, JSON.stringify(save1?.missions));
+  check('result applied once (appliedResults has 1 id)', save1.appliedResults.length === 1);
+
+  // ---- NEXT MISSION → bay_2 full 8-wave run to a win ---------------------------------------------
+  await mustTap(page, '.db-actions .btn-primary'); // NEXT MISSION
+  await waitScreen(page, 'loadout');
+  await mustTap(page, '.loadout-body .deploy');
+  await waitScreen(page, 'match');
+  await waitMatch(page);
+  v = await view(page);
+  check('NEXT MISSION opens bay_2 (8 waves)', v.missionId === 'bay_2' && v.wave.total === 8, `${v.missionId} ${v.wave.total}`);
+  const panes = new Set();
+  let perfDone = false;
+  const t2 = Date.now();
+  r = await playMatch(page, SENSIBLE, {
+    onPre: async (pv) => {
+      if (pv.wave.current === 2) { await sleep(150); await shot(page, 'contracts_before_w3'); }
+      if (pv.wave.current === 7) await shot(page, 'before_w8');
+    },
+    onCombat: async (cv) => {
+      panes.add(cv.pane);
+      if (cv.pane === 'boss' && !panes.has('boss-shot')) { panes.add('boss-shot'); await shot(page, 'boss_wave'); }
+      if (want('perf') && !perfDone && cv.wave.current === 7 && cv.enemies >= 8) {
+        perfDone = true;
+        report.perf.push(await measure(page, '844x390 dpr2', 6000));
+      }
+    },
+    maxMs: 300000,
+  });
+  report.timings.bay_2_ms = Date.now() - t2;
+  for (const p of r.seenPanes) panes.add(p);
+  check('bay_2: full 8-wave solo run won through the UI', r.v.outcome?.result === 'won' && r.v.wave.current === 8, `lives ${r.v.lives}/20, wave ${r.v.wave.current}`);
+  check('boss EVENT pane shown during wave 8', panes.has('boss'), [...panes].join(','));
+  check('contract offers shown and answered through the rail before waves 3 and 6', r.answered.includes(3) && r.answered.includes(6), r.answered.join(','));
+  await waitScreen(page, 'debrief');
+  await sleep(500);
+  await shot(page, 'debrief_win_bay2');
+  const stars = await page.evaluate(() => Number((document.querySelector('.db-stars .stars')?.getAttribute('aria-label') || '').match(/(\d) of 3/)?.[1] || 0));
+  const save2 = JSON.parse(await readSave(page));
+  check('bay_2 clear + stars saved; bay_3 unlocked', save2.missions.bay_2?.cleared && stars >= 1, `stars on screen ${stars}, save ${JSON.stringify(save2.missions.bay_2)}`);
+  check('species log recorded (skitter, hull_crawler, splitjaw, breach_titan)', ['skitter', 'hull_crawler', 'splitjaw', 'breach_titan'].every((k) => save2.log[k]), Object.keys(save2.log).join(','));
+  check('mastery counters accumulated', Object.values(save2.mastery).some((n) => n > 0), JSON.stringify(save2.mastery));
+  check('two real results applied, one each', save2.appliedResults.length === 2 && new Set(save2.appliedResults).size === 2);
+  // revisit the debrief: tapping Back to deck and re-entering must not re-apply
+  winState = await context.storageState();
+
+  // ---- persist: reload → progress survives --------------------------------------------------------
+  if (want('persist') || !args.length) {
+    const before = await readSave(page);
+    await page.reload();
+    await page.waitForSelector('body[data-ready="1"]');
+    check('reload keeps the save byte-identical', (await readSave(page)) === before);
+    await mustTap(page, '.deck-main');
+    await waitScreen(page, 'sectors');
+    await sleep(200);
+    await shot(page, 'sectors_after_progress');
+    const bay3Open = await page.locator('.mission-row[aria-label*="Breach Protocol"]:not(.locked)').count();
+    const bay2Stars = await page.evaluate(() => Number((document.querySelector('.mission-row[aria-label*="Stop the Split"] .stars')?.getAttribute('aria-label') || '').match(/(\d) of 3/)?.[1] || 0));
+    check('sector chart: bay_3 unlocked after bay_2 clear', bay3Open === 1);
+    check('sector chart shows real stars for bay_2', bay2Stars >= 1, `star elements on ${bay2Stars}`);
+    await page.goBack(); await waitScreen(page, 'deck');
+    await mustTap(page, '.deck-nav [aria-label="Specimen Log"]');
+    await waitScreen(page, 'log');
+    const known = await page.locator('.log-entry:not(.locked)').count();
+    check('Specimen Log reveals encountered species after reload', known >= 4, `${known} known`);
+    await shot(page, 'log_after_progress');
+    await mustTap(page, '.test-counter');
+    await waitScreen(page, 'testbay');
+    await waitMatch(page);
+    v = await view(page);
+    check('TEST COUNTER opens the Test Bay preset', v.mode === 'testbay', v.mode);
+    await mustTap(page, '.hud-menu'); await mustTap(page, '.modal .btn-ghost'); // back to deck
+    await waitScreen(page, 'deck');
+    await mustTap(page, '.deck-nav [aria-label="Tower Mastery"]');
+    await waitScreen(page, 'mastery');
+    const counter = await page.locator('.mf-prog .display').first().innerText();
+    const saved = JSON.parse(await readSave(page)).mastery.cryo_glacier || 0;
+    check('Tower Mastery shows the real Glacier feat counter', counter.replace(/\s/g, '') === `${Math.min(12, saved)}/12`, `screen "${counter}" save ${saved}`);
+    await shot(page, 'mastery_after_progress');
+  }
+  await context.close();
+}
+
+// ---- loss → debrief → practice → reset → retry ------------------------------------------------------
+if (want('loss')) {
+  const { context, page } = await openPage(browser, { ...COMPACT, dpr: 2, errors, storageState: winState || undefined });
+  await boot(page, BASE, '?speed=12');
+  if (!winState) {
+    // no progress yet: unlock bay_2 by seeding a cleared bay_1 through the save module's own format
+    await page.evaluate((k) => localStorage.setItem(k, JSON.stringify({ v: 1, missions: { bay_1: { cleared: true, stars: [true, false, false] } }, log: {}, mastery: {}, cosmetics: { unlocked: [], equipped: {} }, settings: {}, appliedResults: ['seed'] })), SAVE_KEY);
+    await page.reload(); await page.waitForSelector('body[data-ready="1"]');
+  }
+  await goToMatchFromDeck(page, 'Stop the Split');
+  let v = await view(page);
+  check('loss run starts bay_2', v.missionId === 'bay_2', v.missionId);
+  const credSeq = [];
+  const r = await playMatch(page, WEAK, { onPre: async (pv) => credSeq.push(pv.credits) });
+  check('weak Cryo+Bolt build loses bay_2', r.v.outcome?.result === 'lost', `wave ${r.v.wave.current}`);
+  check('economy through the UI: 20 → 100 → 180 (two wave payouts)', credSeq[1] === 100 && credSeq[2] === 180, credSeq.join('→'));
+  if (credSeq.length > 3) check('after wave 3 unspent balance is 260 (contract skipped)', credSeq[3] === 260, credSeq.join('→'));
+  await waitScreen(page, 'debrief');
+  await sleep(500);
+  await shot(page, 'debrief_loss');
+  const deb = await page.evaluate(() => ({
+    banner: document.querySelector('.db-banner')?.innerText, wave: document.querySelector('.db-wave')?.innerText,
+    costly: document.querySelector('.db-costly')?.innerText, snap: !!document.querySelector('.db-snap canvas, .db-snap svg, .db-snap .board-preview'),
+    zoom: !!document.querySelector('.db-zoom'),
+  }));
+  check('loss debrief: banner, wave reached, costliest creature, route snapshot', /failed/i.test(deb.banner) && /wave\s*\d/i.test(deb.wave) && deb.costly && deb.snap, JSON.stringify(deb));
+  const saveAfterLoss = await readSave(page);
+  const lossSave = JSON.parse(saveAfterLoss);
+  check('loss result applied once (feats/species), mission not cleared', !lossSave.missions.bay_2?.cleared || winState, JSON.stringify(lossSave.missions.bay_2 || {}));
+
+  // practice wave from the recorded start state
+  await mustTap(page, '.db-actions .practice');
+  await waitScreen(page, 'testbay');
+  await waitMatch(page);
+  v = await view(page);
+  const failedWave = r.v.wave.current;
+  check('PRACTICE WAVE opens the failed wave in practice mode', v.mode === 'practice' && (v.wave.current === failedWave || v.wave.current === failedWave - 1), `mode ${v.mode} wave ${v.wave.current} (failed ${failedWave})`);
+  const start = { credits: v.credits, lives: v.lives, towers: v.towers.length };
+  await shot(page, 'practice_start');
+  if (v.phase !== 'combat') await tap(page, '.start-wave', { timeout: 2000 });
+  await sleep(1500);
+  const mid = await view(page);
+  check('practice wave runs', mid.phase === 'combat' || !!mid.outcome, mid.phase);
+  // reset (rail RESET WAVE, or the end-of-practice modal)
+  if (!(await tap(page, '.rail-pane .reset', { timeout: 800 }))) await mustTap(page, '.modal .btn-primary', { timeout: 8000 });
+  await sleep(300);
+  v = await view(page);
+  check('RESET restores the recorded start (credits, lives, towers)', v.credits === start.credits && v.lives === start.lives && v.towers.length === start.towers && !v.outcome, `${JSON.stringify(start)} vs ${v.credits}/${v.lives}/${v.towers.length}`);
+  check('practice never touched the save', (await readSave(page)) === saveAfterLoss);
+  // retry mission: fresh run
+  await mustTap(page, '.hud-menu');
+  await mustTap(page, '.modal button:has-text("Retry mission")');
+  await waitScreen(page, 'match');
+  await waitMatch(page);
+  v = await view(page);
+  check('RETRY MISSION starts a fresh bay_2 run', v.mode === 'solo' && v.missionId === 'bay_2' && v.credits === 240 && v.towers.length === 0 && v.wave.current === 0, `${v.mode} ${v.credits} ${v.wave.current}`);
+  check('retry did not re-apply the old result', (await readSave(page)) === saveAfterLoss);
+  await context.close();
+}
+
+// ---- Test Bay: never touches the save ----------------------------------------------------------------
+if (want('testbay')) {
+  const { context, page } = await openPage(browser, { width: 1280, height: 720, errors, storageState: winState || undefined });
+  await boot(page, BASE, '?speed=4');
+  const before = await readSave(page);
+  await mustTap(page, '.deck-actions .deck-sub:has-text("Test Bay")');
+  await waitScreen(page, 'testbay');
+  await waitMatch(page);
+  let v = await view(page);
+  check('Test Bay opens from the Command Deck', v.mode === 'testbay', `${v.mode} credits ${v.credits}`);
+  await mustTap(page, '.pane-testbay .btn-primary'); // SPAWN
+  await sleep(300);
+  const free = v.pads.find((p) => p.towerUid == null);
+  await mustTap(page, '#hud-tray .build-card[data-tower="bolt"]');
+  await tapPad(page, free.id);
+  await mustTap(page, '.pane-place .btn-primary');
+  await sleep(2500);
+  await shot(page, 'testbay_run');
+  v = await view(page);
+  check('Test Bay: spawn + place works', v.enemies > 0 || v.towers.length > 0, `enemies ${v.enemies} towers ${v.towers.length}`);
+  await mustTap(page, '.pane-testbay .btn-secondary'); // RESET WAVE
+  await sleep(300);
+  await mustTap(page, '.pane-testbay .btn-primary'); // run again
+  await sleep(1500);
+  await mustTap(page, '.hud-menu'); await mustTap(page, '.modal .btn-ghost');
+  await waitScreen(page, 'deck');
+  check('Test Bay run + reset/retry leaves the stored save byte-identical', (await readSave(page)) === before, before ? `${before.length} bytes` : 'no save');
+  await context.close();
+}
+
+// ---- densest wave at wide --------------------------------------------------------------------------------
+async function measure(page, label, ms) {
+  const prevSpeed = await page.evaluate(() => { const c = window.SZ.ctl; const s = c.speed; c.speed = 1; c.stats.frameMs.length = 0; c.stats.workMs.length = 0; return s; });
+  const t0 = Date.now();
+  const samples = [], work = [];
+  while (Date.now() - t0 < ms) {
+    await sleep(500);
+    const got = await page.evaluate(() => ({ f: window.SZ.ctl.stats.frameMs.splice(0), w: window.SZ.ctl.stats.workMs.splice(0) }));
+    samples.push(...got.f); work.push(...got.w);
+  }
+  const draw = await page.evaluate(() => Array.from(window.SZ.ctl.renderer.frameTimes || []));
+  const enemies = (await view(page)).enemies;
+  await page.evaluate((s) => { window.SZ.ctl.speed = s; }, prevSpeed);
+  const avg = samples.reduce((a, b) => a + b, 0) / Math.max(1, samples.length);
+  const out = { label, frames: samples.length, avgMs: +avg.toFixed(2), p95Ms: +pct(samples, 95).toFixed(2), maxMs: +Math.max(...samples).toFixed(1), enemies,
+    workAvgMs: +(work.reduce((a, b) => a + b, 0) / Math.max(1, work.length)).toFixed(2), workP95Ms: +pct(work, 95).toFixed(2) };
+  console.log('PERF', JSON.stringify(out));
+  void draw;
+  return out;
+}
+
+if (want('perf') && winState) {
+  const { context, page } = await openPage(browser, { width: 2340, height: 1080, errors, storageState: winState });
+  await boot(page, BASE, '?speed=12&notch=1');
+  await goToMatchFromDeck(page, 'Stop the Split');
+  let measured = false;
+  await playMatch(page, SENSIBLE, {
+    onCombat: async (cv) => {
+      if (!measured && cv.wave.current === 7 && cv.enemies >= 8) { measured = true; report.perf.push(await measure(page, '2340x1080 notch dpr1', 6000)); await shot(page, 'dense_w7_wide'); }
+    },
+    maxMs: 300000,
+  });
+  check('perf: densest wave measured at 844x390 and 2340x1080', report.perf.length >= 2, report.perf.map((p) => `${p.label} avg ${p.avgMs} p95 ${p.p95Ms}`).join('; '));
+  await context.close();
+}
+
+// ---- layout: intrusions, safe areas, overflow, legibility, touch sizes ------------------------------------
+if (want('layout')) {
+  const VPS = [
+    { width: 640, height: 360, notch: false }, { width: 844, height: 390, notch: true },
+    { width: 1280, height: 720, notch: false }, { width: 2340, height: 1080, notch: true },
+  ];
+  for (const vp of VPS) {
+    const { context, page } = await openPage(browser, { width: vp.width, height: vp.height, errors });
+    await boot(page, BASE, vp.notch ? '?notch=1' : '');
+    await goToMatchFromDeck(page);
+    // arm a card and open the place pane near the right/bottom edge (placement near viewport edges)
+    await mustTap(page, '#hud-tray .build-card[data-tower="cryo"]');
+    await tapPad(page, 'p8');
+    await sleep(250);
+    const v = await view(page);
+    const L = await page.evaluate(() => {
+      const r = window.SZ.ctl.renderer;
+      const W = innerWidth, H = innerHeight;
+      const cs = getComputedStyle(document.documentElement);
+      const px = (n) => { const d = document.createElement('div'); d.style.width = cs.getPropertyValue(n); document.body.append(d); const w = d.getBoundingClientRect().width; d.remove(); return w; };
+      const safe = { l: px('--safe-l'), r: px('--safe-r'), b: px('--safe-b'), t: px('--safe-t') };
+      const small = [], outside = [], tinyText = [];
+      for (const el of document.querySelectorAll('#match-layout button, #match-layout [role="button"]')) {
+        const b = el.getBoundingClientRect();
+        if (!b.width || !b.height || getComputedStyle(el).visibility === 'hidden') continue;
+        if (Math.min(b.width, b.height) < 43.5) small.push(`${el.className.split(' ').slice(0, 3).join('.')} ${b.width | 0}x${b.height | 0}`);
+        if (b.left < safe.l - 1 || b.right > W - safe.r + 1 || b.bottom > H - safe.b + 1 || b.top < safe.t - 1) outside.push(el.className.split(' ')[1] || el.className);
+      }
+      const walker = document.createTreeWalker(document.querySelector('#match-layout'), NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const t = walker.currentNode; if (!t.textContent.trim()) continue;
+        const fs = parseFloat(getComputedStyle(t.parentElement).fontSize);
+        if (fs < 11) tinyText.push(`${t.textContent.trim().slice(0, 16)} ${fs}px`);
+      }
+      return {
+        scale: +r.layout.scale.toFixed(1), board: [Math.round(r.layout.bw), Math.round(r.layout.bh)], overlay: r.layout.overlay,
+        intrusions: r.intrusions, hscroll: document.scrollingElement.scrollWidth > W + 1, small, outside, tinyText,
+      };
+    });
+    const id = `${vp.width}x${vp.height}${vp.notch ? ' notch' : ''}`;
+    report.layout.push({ id, ...L, pane: v.pane });
+    await shot(page, `layout_place_${vp.width}x${vp.height}`);
+    check(`layout ${id}: lane/gates/pads clear of strip, tray and rail`, L.intrusions.length === 0, JSON.stringify(L.intrusions));
+    check(`layout ${id}: no horizontal scroll, controls inside safe area`, !L.hscroll && !L.outside.length, L.outside.join(','));
+    check(`layout ${id}: touch targets ≥ 44 px`, !L.small.length, L.small.join(', '));
+    check(`layout ${id}: text ≥ 11 px`, !L.tinyText.length, L.tinyText.slice(0, 5).join(', '));
+    check(`layout ${id}: place pane opens in the rail for an edge pad`, v.pane === 'place' && v.ui.pendingPad === 'p8', `pane ${v.pane} tile ${L.scale}px board ${L.board.join('x')}`);
+    await context.close();
+  }
+}
+
+await browser.close();
+server.close();
+writeFileSync(join(outDir, 'report.json'), JSON.stringify(report, null, 2));
+const failed = checks.filter((c) => !c.ok);
+if (errors.length) { console.log('\nPage errors:'); for (const e of [...new Set(errors)].slice(0, 30)) console.log('  ' + e); }
+console.log(`\ngameplay: ${checks.length - failed.length}/${checks.length} checks passed${errors.length ? `, ${errors.length} page errors` : ''}`);
+process.exit(failed.length || errors.length ? 1 : 0);

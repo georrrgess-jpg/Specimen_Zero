@@ -1,44 +1,65 @@
 // Runs a live Match (src/sim) under the HUD: fixed-step loop, UI selection state, action dispatch,
-// event toasts, pause menu, and hand-off to the debrief. The HUD stays a pure view.
+// event fan-out, pause menu, practice end-of-run, and hand-off to the debrief. The HUD stays a pure view.
 //
-// Board renderer contract (RENDER lane, src/render/index.js), all optional — falls back to BoardPreview:
+// Each frame: step the sim, drain events ONCE, then hand the same array to the renderer (visual fx),
+// audio (inside mountBoard), the HUD/toasts and haptics (here). Nothing else drains the match.
+//
+// Board renderer contract (RENDER lane, src/render/index.js), falls back to BoardPreview:
 //   export function mountBoard(host, { route, match, getUi, onPadTap(padId), onTowerTap(uid), onEmptyTap() })
-//     -> { render(view, ui, events), destroy() }
+//     -> { render(view, ui, events), destroy(), renderer, audio? }
 // The renderer owns the canvas inside #board-host, hit-tests pads/towers, and draws range rings / ghosts
-// from `ui` (selectedCard, pendingPad, selectedTower). It must not call sim actions itself.
+// from `ui` (selectedCard, pendingPad, selectedTower). It never calls sim actions itself.
+//
+// Debug/test only: ?speed=N (time scale, 1..24) on the page URL. window.SZ.ctl exposes this controller
+// so Playwright can READ match.view(); all actions in tests still go through real taps.
 
 import { h, onTap } from './dom.js';
 import { BoardPreview } from './boardPreview.js';
-import { Data, progress, applyMatchResult } from './data.js';
+import { Data, progress, applyMatchResult, recordSpecies } from './data.js';
 
 const REASONS = {
   insufficient_funds: 'Not enough credits', pad_occupied: 'Pad occupied', wrong_phase: 'Not now',
   window_closed: 'Send window closed', cooldown: 'Send recharging', already_upgraded: 'Already upgraded',
   already_answered: 'Already chosen', no_offer: 'No contract offer',
 };
+const HAPTIC = { towerPlaced: 12, towerUpgraded: 18, leak: [25, 40, 25], coreOpened: 40, deny: 20 };
 
 let rendererModule; // cached dynamic import (null = unavailable)
 async function loadRenderer() {
   if (rendererModule !== undefined) return rendererModule;
-  try { rendererModule = await import('../render/index.js'); } catch { rendererModule = null; }
+  try { rendererModule = await import('../render/index.js'); } catch (e) { console.warn('renderer unavailable', e); rendererModule = null; }
   if (rendererModule && typeof rendererModule.mountBoard !== 'function') rendererModule = null;
   return rendererModule;
+}
+
+function debugSpeed(ctx) {
+  const q = ctx?.query || new URLSearchParams(location.search);
+  const v = Number(q.get?.('speed'));
+  return Number.isFinite(v) && v > 0 ? Math.min(24, v) : 1;
 }
 
 export class MatchController {
   constructor({ ctx, hud, match, screenEl, missionId, mode, presetId }) {
     Object.assign(this, { ctx, hud, match, screenEl, missionId, mode, presetId });
-    this.ui = { boardIndex: 0, selectedCard: null, pendingPad: null, selectedTower: null, toasts: [], equipped: progress().equipped, presetId, sendCooldownMax: 8 };
+    const p = progress();
+    this.ui = {
+      boardIndex: 0, selectedCard: null, pendingPad: null, selectedTower: null, toasts: [],
+      equipped: p.equipped, settings: p.settings, presetId, sendCooldownMax: 8,
+    };
+    this.real = mode === 'solo' || mode === 'duel';
     this.paused = false;
     this.ended = false;
-    this.toastSeq = 0;
     this.last = 0;
     this.raf = 0;
+    this.speed = debugSpeed(ctx);
+    this.stats = { frames: 0, frameMs: [], workMs: [] };
   }
 
   async start() {
+    if (this.destroyed) return;
     const route = Data.routes[this.match.view().routeId] || Data.routes.specimen_bay;
     const mod = await loadRenderer();
+    if (this.destroyed) return;
     const cb = {
       route, match: this.match, getUi: () => this.ui,
       onPadTap: (id) => this.tapPad(id), onTowerTap: (uid) => this.tapTower(uid), onEmptyTap: () => this.clearSel(),
@@ -54,53 +75,93 @@ export class MatchController {
       this.hud.boardHost.append(bp.el);
       this.board = { render: (v, ui) => bp.update(v, ui), destroy: () => bp.destroy() };
     }
+    this.audio = this.board.audio || mod?.getAudio?.() || null;
+    this.audio?.setVolumes?.({ sfx: this.ui.settings.sfx, music: this.ui.settings.music });
+    try { this.audio?.startAmbient?.(); } catch { /* audio is optional */ }
     this.hud.setHandlers(this.handlers());
-    this.frame(performance.now());
+    this.onSettings = (e) => { this.ui.settings = { ...e.detail }; this.audio?.setVolumes?.({ sfx: e.detail.sfx, music: e.detail.music }); };
+    window.addEventListener('sz:settings', this.onSettings);
     this.onVis = () => { if (document.hidden && !this.ended) this.pause(true); };
     document.addEventListener('visibilitychange', this.onVis);
+    window.SZ = { ...(window.SZ || {}), ctl: this };
+    this.raf = requestAnimationFrame(this.frame);
   }
 
+  get renderer() { return this.board?.renderer || null; }
+
   frame = (now) => {
+    if (this.destroyed) return;
     const dt = Math.min(0.25, this.last ? (now - this.last) / 1000 : 0);
+    if (this.last) { this.stats.frames++; this.stats.frameMs.push(now - this.last); if (this.stats.frameMs.length > 600) this.stats.frameMs.shift(); }
     this.last = now;
-    if (!this.paused && !this.ended) this.match.step(dt);
+    const w0 = performance.now();
+    if (!this.paused && !this.ended) this.match.step(dt, this.speed);
     const events = this.match.drainEvents();
     for (const e of events) this.onEvent(e);
     const view = this.match.view();
     this.view = view;
     this.board.render(view, this.ui, events);
     this.hud.update(view, this.ui);
+    this.stats.workMs.push(performance.now() - w0); // sim + render + HUD cost of this frame
+    if (this.stats.workMs.length > 600) this.stats.workMs.shift();
     if (!this.ended && view.outcome) this.finish(view);
     this.raf = requestAnimationFrame(this.frame);
   };
 
   toast(text, kind = 'cyan') { this.hud.toast(text, kind); }
 
+  haptic(kind) {
+    if (this.ui.settings?.haptics === false) return;
+    try { navigator.vibrate?.(HAPTIC[kind] || 10); } catch { /* unsupported */ }
+  }
+
   onEvent(e) {
     if (e.board != null && e.board !== this.ui.boardIndex) return;
     switch (e.type) {
-      case 'enemyDied': if (e.splitSuppressed) this.toast('Split prevented'); break;
+      // SPLIT PREVENTED, CORE OPEN and INCOMING are drawn in the lane by the renderer (pages 4, 7, 8).
+      case 'speciesSeen': if (this.real) recordSpecies([e.creature]); break;
+      case 'waveStarted': if (this.mode !== 'testbay') this.toast(`Wave ${e.wave} / ${e.total}`, e.wave === e.total ? 'amber' : 'cyan'); break;
+      case 'contractAccepted': this.toast('Contract accepted', 'amber'); break;
       case 'contractCompleted': this.toast(`Contract complete +${e.reward ?? 30}`, 'amber'); break;
+      case 'contractFailed': if (e.reason !== 'base_lost') this.toast('Contract failed', 'amber'); break;
       case 'waveSettled': if (e.income) this.toast(`Wave clear +${e.income + (e.contractPaid || 0)}`, 'amber'); break;
-      case 'coreOpened': this.toast('Core open', 'amber'); break;
+      case 'towerPlaced': this.haptic('towerPlaced'); break;
+      case 'towerUpgraded': this.haptic('towerUpgraded'); break;
+      case 'leak': this.haptic('leak'); break;
+      case 'coreOpened': this.haptic('coreOpened'); break;
+      case 'featProgress': {
+        const f = Data.feats[e.feat];
+        if (f && this.real) {
+          const total = (progress().feats[e.feat] || 0) + e.count;
+          if (total === f.target) this.toast(`${f.name} earned`, 'amber');
+        }
+        break;
+      }
       default:
     }
+  }
+
+  deny(reason, extra = '') {
+    this.haptic('deny');
+    try { this.audio?.play?.('deny'); } catch { /* optional */ }
+    this.toast(`${REASONS[reason] || String(reason).replace(/_/g, ' ')}${extra}`, 'amber');
   }
 
   act(name, args) {
     const fn = this.match[name];
     if (typeof fn !== 'function') return { ok: false, reason: 'unsupported' };
     const r = fn.call(this.match, { board: this.ui.boardIndex, ...args });
-    if (!r?.ok && r?.reason) this.toast(REASONS[r.reason] || r.reason.replace(/_/g, ' '), 'amber');
+    if (!r?.ok && r?.reason) this.deny(r.reason);
     return r || { ok: false };
   }
 
   clearSel() { this.ui.selectedCard = null; this.ui.pendingPad = null; this.ui.selectedTower = null; }
 
   tapPad(padId) {
+    if (this.ended && !this.isPractice()) return null;
     const pad = this.view?.boards?.[this.ui.boardIndex]?.pads?.find((p) => p.id === padId);
     if (pad?.towerUid != null) return this.tapTower(pad.towerUid);
-    if (!this.ui.selectedCard) { this.toast('Pick a tower first'); return null; }
+    if (!this.ui.selectedCard) { this.toast('Pick a tower card first'); return null; }
     this.ui.pendingPad = padId;
     this.ui.selectedTower = null;
     this.ui.cardRange = Data.towers[this.ui.selectedCard]?.range;
@@ -112,61 +173,111 @@ export class MatchController {
     this.ui.selectedTower = this.ui.selectedTower === uid ? null : uid;
   }
 
+  isPractice() { return this.mode === 'testbay' || this.mode === 'practice'; }
+
   handlers() {
     return {
       onSelectCard: (id) => { this.ui.selectedCard = id; this.ui.selectedTower = null; this.ui.cardRange = Data.towers[id]?.range; if (!id) this.ui.pendingPad = null; },
-      onPlaceTower: (towerId, padId) => { if (this.act('placeTower', { towerId, padId }).ok) this.clearSel(); },
+      onPlaceTower: (towerId, padId) => {
+        // stale double taps on Confirm arrive after the selection cleared: ignore them (no second spend attempt)
+        if (!padId || padId !== this.ui.pendingPad || towerId !== this.ui.selectedCard) return;
+        if (this.act('placeTower', { towerId, padId }).ok) this.clearSel();
+      },
       onCancel: () => { this.ui.pendingPad = null; },
       onCloseTower: () => { this.ui.selectedTower = null; },
       onUpgrade: (towerUid, branch) => { this.act('upgradeTower', { towerUid, branch }); },
       onAcceptContract: (choice) => { this.act('acceptContract', { choice }); },
       onSkipContract: () => { this.act('skipContract', {}); },
-      onStartWave: () => { this.clearSel(); const r = this.match.startWave(); if (!r?.ok && r?.reason) this.toast(REASONS[r.reason] || r.reason, 'amber'); },
+      onStartWave: () => { this.clearSel(); const r = this.match.startWave(); if (!r?.ok && r?.reason) this.deny(r.reason); },
       onSend: (sendId) => { if (this.act('sendCreatures', { sendId }).ok) this.toast('Sent', 'amber'); },
       onSpawn: (type, count) => { this.act('spawnPack', { type, count }); },
-      onResetTestBay: () => { this.clearSel(); this.act('resetTestBay', {}); },
-      onDenied: (reason) => { this.toast(REASONS[reason] || 'Not available', 'amber'); },
+      onResetTestBay: () => this.resetPractice(),
+      onDenied: (reason, towerId) => {
+        const cost = towerId && Data.towers[towerId]?.cost;
+        this.deny(reason, reason === 'insufficient_funds' && cost ? ` · ${Data.towers[towerId].name} ${cost}` : '');
+      },
       onMenu: () => this.pause(true),
       onRivalPreview: () => {},
     };
   }
 
+  resetPractice() {
+    this.clearSel();
+    const r = this.act('resetTestBay', {});
+    if (r.ok) { this.ended = false; this.closeModal(); this.paused = false; }
+  }
+
+  closeModal() { this.modal?.remove(); this.modal = null; }
+
+  retryMission() {
+    this.closeModal();
+    this.ctx.go('match', { missionId: this.missionId, mode: this.mode === 'duel' ? 'duel' : 'solo' }, { replace: true });
+  }
+
   pause(on) {
     if (on && this.modal) return;
     this.paused = on;
-    if (!on) { this.modal?.remove(); this.modal = null; return; }
-    const practice = this.mode === 'testbay' || this.mode === 'practice';
+    if (!on) { this.closeModal(); return; }
+    const practice = this.isPractice();
     const resume = h('button.cf.btn.btn-primary.btn-lg', { type: 'button', 'data-autofocus': true }, 'Resume');
-    const retry = practice ? null : h('button.cf.btn.btn-secondary', { type: 'button' }, 'Retry mission');
+    const reset = practice ? h('button.cf.btn.btn-secondary', { type: 'button' }, 'Reset wave') : null;
+    const retry = this.missionId && this.mode !== 'testbay' ? h('button.cf.btn.btn-secondary', { type: 'button' }, 'Retry mission') : null;
     const deck = h('button.cf.btn.btn-ghost', { type: 'button' }, 'Back to deck');
     onTap(resume, () => this.pause(false));
-    if (retry) onTap(retry, () => { this.pause(false); this.ctx.go('match', { missionId: this.missionId, mode: this.mode }, { replace: true }); });
+    if (reset) onTap(reset, () => this.resetPractice());
+    if (retry) onTap(retry, () => this.retryMission());
     onTap(deck, () => this.ctx.router.home());
-    this.modal = h('div.modal-backdrop', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Paused' },
-      h('div.cf.panel.cyan.modal', h('h2.display.modal-title', 'Paused'), h('div.row', resume, retry, deck)));
-    this.screenEl.append(this.modal);
+    this.showModal('Paused', null, [resume, reset, retry, deck]);
     resume.focus();
+  }
+
+  showModal(title, body, buttons, cls = 'cyan') {
+    this.closeModal();
+    this.modal = h('div.modal-backdrop', { role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+      h(`div.cf.panel.${cls}.modal`, h('h2.display.modal-title', title), body ? h('p.modal-body', body) : null, h('div.row', buttons.filter(Boolean))));
+    this.screenEl.append(this.modal);
   }
 
   finish(view) {
     this.ended = true;
+    this.clearSel();
     const m = this.match;
+    if (this.isPractice()) {
+      // practice / Test Bay never reach the save; offer Reset (same snapshot), a fresh Retry, or the deck
+      const won = view.outcome?.result === 'won';
+      const reset = h('button.cf.btn.btn-primary.btn-lg', { type: 'button', 'data-autofocus': true }, 'Reset wave');
+      const retry = this.missionId ? h('button.cf.btn.btn-threat', { type: 'button' }, 'Retry mission') : null;
+      const deck = h('button.cf.btn.btn-ghost', { type: 'button' }, 'Back to deck');
+      onTap(reset, () => this.resetPractice());
+      if (retry) onTap(retry, () => this.retryMission());
+      onTap(deck, () => this.ctx.router.home());
+      setTimeout(() => {
+        if (!this.ended || this.destroyed) return;
+        this.showModal(won ? 'Wave held' : 'Breach', won ? 'Practice complete. No credits or mastery are awarded.' : 'The wave broke through. Reset and try another setup.', [reset, retry, deck], won ? 'cyan' : 'amber');
+      }, 900);
+      return;
+    }
     let result = null, debrief = null;
     try { result = m.result?.(); } catch { /* ignore */ }
     try { debrief = m.debrief?.(); } catch { /* ignore */ }
-    if (result && !result.practice && this.mode !== 'testbay') applyMatchResult(result);
-    const practice = view.mode === 'practice';
+    let applied = null;
+    if (result && this.real) applied = applyMatchResult(result);
+    try { this.audio?.stopAmbient?.(); } catch { /* optional */ }
     setTimeout(() => {
-      if (practice) { this.toast('Practice complete'); return; }
-      this.ctx.go('debrief', { mode: this.mode, missionId: this.missionId, result, debrief, match: m }, { replace: true });
+      if (this.destroyed) return;
+      this.ctx.go('debrief', { mode: this.mode, missionId: this.missionId, result, debrief, applied, match: m }, { replace: true });
     }, 1400);
   }
 
   destroy() {
+    this.destroyed = true;
     cancelAnimationFrame(this.raf);
     this.ended = true;
     document.removeEventListener('visibilitychange', this.onVis);
+    window.removeEventListener('sz:settings', this.onSettings);
+    try { this.audio?.stopAmbient?.(); } catch { /* optional */ }
     this.board?.destroy?.();
     this.modal?.remove();
+    if (window.SZ?.ctl === this) window.SZ.ctl = null;
   }
 }

@@ -24,7 +24,14 @@ export function defaultHud(vw, vh) {
   };
 }
 
-export function computeLayout({ vw, vh, dpr = 1, insets = {}, board = { w: 16, h: 9 }, hud, maxDpr = MAX_DPR } = {}) {
+/**
+ * Default "keep clear" band in world rows: the top strip may cover y < top, the build tray y > bottom.
+ * Every route keeps its lane, gates and pads inside y ∈ [~0, 7.95] (PLAYABLE in content/routes.js,
+ * entry gate art reaches ~y=0), so the strip/tray only ever cover the top wall and bottom railing.
+ */
+export const DEFAULT_FIT = { top: 0.05, bottom: 7.95 };
+
+export function computeLayout({ vw, vh, dpr = 1, insets = {}, board = { w: 16, h: 9 }, hud, maxDpr = MAX_DPR, fit = DEFAULT_FIT } = {}) {
   const ins = { top: insets.top || 0, right: insets.right || 0, bottom: insets.bottom || 0, left: insets.left || 0 };
   const h = hud || defaultHud(vw, vh);
   // Area available to the board: left of the rail, inside the left/right safe insets.
@@ -32,20 +39,28 @@ export function computeLayout({ vw, vh, dpr = 1, insets = {}, board = { w: 16, h
   const area = {
     x: ins.left,
     y: 0,
-    w: Math.max(1, vw - ins.left - (h.measured ? 0 : ins.right) - (h.rail || 0)),
+    w: Math.max(1, vw - ins.left - (h.measured && h.rail ? 0 : ins.right) - (h.rail || 0)),
     h: Math.max(1, vh),
   };
-  const scale = Math.min(area.w / board.w, area.h / board.h);
-  const bw = board.w * scale;
-  const bh = board.h * scale;
-  const ox = area.x + (area.w - bw) / 2;
-  const oy = area.y + (area.h - bh) / 2;
-  const d = Math.max(1, Math.min(maxDpr, dpr || 1));
-  // Overlay zones in WORLD units (tiles): y < overlay.top is under the top strip,
-  // y > overlay.bottom is under the build tray.
+  // Overlay model: the board is one uniform scale fit into the area; the top strip and the tray
+  // overlay its top wall / bottom railing. `fit` additionally caps the scale so the band
+  // [fit.top, fit.bottom] (lane, gates, pads) stays between the strip and the tray.
   // measured HUD sizes already include the safe-area padding of the DOM elements
   const topPx = (h.measured ? 0 : ins.top) + (h.top || 0);
   const botPx = vh - (h.measured ? 0 : ins.bottom) - (h.tray || 0);
+  let scale = Math.min(area.w / board.w, area.h / board.h);
+  if (fit && (h.top || h.tray) && botPx > topPx) scale = Math.min(scale, (botPx - topPx) / (fit.bottom - fit.top));
+  const bw = board.w * scale;
+  const bh = board.h * scale;
+  const ox = area.x + (area.w - bw) / 2;
+  let oy = area.y + (area.h - bh) / 2;
+  if (fit && (h.top || h.tray)) {
+    const lo = topPx - fit.top * scale, hi = botPx - fit.bottom * scale;
+    oy = lo <= hi ? Math.min(hi, Math.max(lo, oy)) : (lo + hi) / 2;
+  }
+  const d = Math.max(1, Math.min(maxDpr, dpr || 1));
+  // Overlay zones in WORLD units (tiles): y < overlay.top is under the top strip,
+  // y > overlay.bottom is under the build tray.
   const overlay = {
     top: (topPx - oy) / scale,
     bottom: (botPx - oy) / scale,
@@ -86,6 +101,18 @@ export function routeIntrusions(L, route) {
       if (b > 0.02) out.push({ zone: 'bottom', at: [+x.toFixed(2), +y.toFixed(2)], depth: +b.toFixed(2) });
       if (r > 0.02) out.push({ zone: 'rail', at: [+x.toFixed(2), +y.toFixed(2)], depth: +r.toFixed(2) });
     }
+  }
+  // build pads (drawn ~1.1 tiles wide, ~0.9 deep) and the gates' signs must stay readable too
+  for (const p of route.pads || []) {
+    const t = L.overlay.top - (p.y - 0.45), b = (p.y + 0.45) - L.overlay.bottom, r = (p.x + 0.55) - L.overlay.right;
+    if (t > 0.02) out.push({ zone: 'top', what: `pad ${p.id}`, at: [p.x, p.y], depth: +t.toFixed(2) });
+    if (b > 0.02) out.push({ zone: 'bottom', what: `pad ${p.id}`, at: [p.x, p.y], depth: +b.toFixed(2) });
+    if (r > 0.02) out.push({ zone: 'rail', what: `pad ${p.id}`, at: [p.x, p.y], depth: +r.toFixed(2) });
+  }
+  for (const [g, rise] of [[route.entry, 1.2], [route.exit, 1.2]]) {
+    if (!g) continue;
+    const t = L.overlay.top - (g.y - rise);
+    if (t > 0.15) out.push({ zone: 'top', what: `gate ${g.label || ''}`.trim(), at: [g.x, g.y], depth: +t.toFixed(2) });
   }
   // collapse to the worst point per zone
   const worst = {};

@@ -55,13 +55,23 @@ export function mountBoard(host, { match, getUi, onPadTap, onTowerTap, onEmptyTa
   });
   const { renderer, audio } = bv;
   let lastEquipped = null;
+  let lastSettings = null;
   let entryLayout = null;
+  // the strip/tray overlay the canvas: re-measure when they change size (fonts, media queries)
+  let hudRo = null;
+  const layoutRoot = host.parentElement;
+  if (typeof ResizeObserver !== 'undefined' && layoutRoot) {
+    hudRo = new ResizeObserver(() => renderer.resize());
+    for (const sel of ['#hud-top', '#hud-tray', '#hud-rail']) { const el = layoutRoot.querySelector(sel); if (el) hudRo.observe(el); }
+  }
+  document.fonts?.ready?.then(() => renderer.resize()).catch(() => {});
   return {
-    renderer,
+    renderer, audio,
     render(view, ui = getUi?.() || {}, events = []) {
       if ((ui.boardIndex || 0) !== renderer.boardIndex) renderer.setBoardIndex(ui.boardIndex || 0);
       if (ui.equipped && ui.equipped !== lastEquipped) { lastEquipped = ui.equipped; renderer.setCosmetics({ equipped: ui.equipped }); }
-      if (ui.settings) {
+      if (ui.settings && ui.settings !== lastSettings) {
+        lastSettings = ui.settings;
         renderer.setOptions({ reducedFlash: !!ui.settings.reducedFlash, effectsQuality: ui.settings.effectsQuality ?? 1 });
         audio?.setVolumes?.({ sfx: ui.settings.sfx, music: ui.settings.music });
       }
@@ -85,6 +95,6 @@ export function mountBoard(host, { match, getUi, onPadTap, onTowerTap, onEmptyTa
         entryLayout = renderer.layout;
       }
     },
-    destroy() { bv.destroy(); },
+    destroy() { hudRo?.disconnect(); bv.destroy(); },
   };
 }

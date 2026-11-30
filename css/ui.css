@@ -309,7 +309,7 @@ img { -webkit-user-drag: none; user-select: none; }
 .modal .row { display: flex; gap: var(--sp-3); justify-content: center; flex-wrap: wrap; }
 
 /* toast */
-.toast-layer { position: absolute; left: 0; right: 0; top: 18%; display: grid; justify-items: center; pointer-events: none; z-index: 30; }
+.toast-layer { position: absolute; left: 0; right: 0; top: max(calc(var(--top-h) + 0.6rem), 16%); display: grid; justify-items: center; pointer-events: none; z-index: 30; }
 .toast {
   --edge: var(--cyan); --fill: rgba(10, 22, 34, 0.94);
   --c1: var(--cut-md); --c3: var(--cut-md);

@@ -142,7 +142,15 @@ export class BoardRenderer {
     let hud = this.opt.hud;
     if (this.opt.miniMode) hud = { rail: 0, top: 0, tray: 0 };
     else if (hud === 'measure' || !hud) hud = measureHud(c, this.opt.hudSelectors || {});
-    const insets = this.opt.miniMode ? {} : (this.opt.insets || readSafeInsets());
+    let insets = this.opt.miniMode ? {} : (this.opt.insets || readSafeInsets());
+    if (!this.opt.miniMode && !this.opt.insets && typeof window !== 'undefined') {
+      // only the part of a safe-area inset that actually overlaps this canvas matters
+      const r = c.getBoundingClientRect();
+      insets = {
+        top: Math.max(0, insets.top - r.top), bottom: Math.max(0, insets.bottom - (innerHeight - r.bottom)),
+        left: Math.max(0, insets.left - r.left), right: Math.max(0, insets.right - (innerWidth - r.right)),
+      };
+    }
     const dpr = typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1;
     this.layout = computeLayout({ vw, vh, dpr, insets, board, hud, maxDpr: this.dprCap });
     if (c.width !== this.layout.pxW || c.height !== this.layout.pxH) { c.width = this.layout.pxW; c.height = this.layout.pxH; }

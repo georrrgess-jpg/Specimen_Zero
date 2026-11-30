@@ -57,4 +57,14 @@ Silhouette rules: Cryo = one broad nozzle + cyan canister; Bolt = low 4-barrel c
 ## 5. Status log
 
 - [x] Plan, references copied, art pipeline proven (3 tower sprites generated, transparent, on-style).
-- [ ] M1 … (update below as work lands)
+- [x] Sim core, content (3 sectors × 3 missions), save, Vs Bot duel + bot, balance pass — `npm test` (93 tests, ~3 s). API: `src/sim/README.md`.
+- [x] Art: 12 tower sprites + 11 props (`assets/towers`, `assets/props`), creatures/fx/scenes/arenas/logo (`assets/creatures`, `assets/fx`, `assets/scenes`). Manifests: `assets/MANIFEST_*.md`; contact sheets `_contact.png`. Generated with Higgsfield `gpt_image_2_6` (~70 credits total).
+- [x] UI shell + all screens + HUD (`src/ui`, `css`, screenshots `shots/ui/`), renderer/input/fx/audio (`src/render`, harness `render-dev.html`, `shots/render/`).
+- [ ] Integration/QA pass (layout, real save wiring, full-loop Playwright playtests, compare shots vs PDF) — in progress.
+
+## 6. Deliberate deviations from the brief (tuning, flagged for the user)
+
+The brief calls its numbers "starting values for playtesting". Headless balance runs (autoplay, 40+ builds/mission) showed mono-Bolt winning flawlessly at brief values, so these changes were made (all are content/RULES knobs, prices/fire rates/ranges/freeze timings untouched, brief economy examples still pass):
+- Per-mission `threat.hpScale` / `hpRamp` / `creatureHp` / `spacing` / `groupOffsets` (bay_1 training stays at brief values).
+- Cryo chills **2** targets by default (Wide Spray = 3); frozen creatures take ×2.5 damage ("shatter", `RULES.frozenDamageTaken`); Bolt shots fly 0.2 s (`attack.travel`). Revert by setting these RULES/tower values back (1 target, ×1.0, travel 0) — then re-run `tests/sim/balance.test.js` and re-tune.
+- Duel (bay_2) has its own `mission.duel` threat; bot profile in `src/content/bots.js`.

@@ -12,7 +12,7 @@ export const TOWERS = {
       slow: 0.30,           // chill slow
       freezeAfter: 0.9,     // s of uninterrupted chill
       freezeDuration: 1.0,  // s
-      maxTargets: 1,
+      maxTargets: 2,        // balance pass: brief = 1 (a single-target Jet was net-negative vs another damage tower)
     },
     branches: {
       'cryo.deep_freeze': { id: 'cryo.deep_freeze', name: 'Deep Freeze', text: 'Freeze lasts 1.6 s.', attack: { freezeDuration: 1.6 } },
@@ -30,6 +30,7 @@ export const TOWERS = {
       damage: 7,
       interval: 0.45,
       pierce: 0,            // fraction of armor mitigation ignored
+      travel: 0.2,          // s in flight before the hit lands; towers ignore pending hits, so stacked Bolts overkill
     },
     branches: {
       'bolt.piercing': { id: 'bolt.piercing', name: 'Piercing Bolts', text: 'Ignores half of armor.', attack: { pierce: 0.5 } },

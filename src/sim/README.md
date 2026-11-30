@@ -168,9 +168,13 @@ boards are clear (accepted late sends included). First base to 0 loses; both on 
 after the last wave higher lives wins, equal → `draw`. Phase for board 0: `won` / `lost` / `draw`.
 Sends: waves 3–8, first 24 s, 8 s cooldown per sender (keeps running across waves), creatures enter the
 rival lane 3 s after acceptance with normal 0.6 s spacing; `origin:'send'`, so they never count for contracts.
-Bot (`bot.js`): Cryo + Bolt in setup, then Mortar, extra towers and upgrades on the best-covering pads;
-answers contract offers; sends Skitter packs / Crawlers in the window once it has 3 towers. Seeded and
-stored in state (`s.bot`), so snapshots and replays include it.
+Bot (`bot.js`, numbers in `src/content/bots.js`, profile `standard`, chosen by `mission.duel.bot`): Cryo + Bolt
+in setup, then Mortar, extra towers and upgrades (favoured branches ~70%) on coverage-ranked pads lightly
+shuffled per seed; answers contract offers; from wave 3, once 4 towers stand, it holds back 60 credits for one
+send per wave (Skitter pack, sometimes a Crawler), fired when the rival lane is busy or late in the window.
+Seeded and stored in state (`s.bot`), so snapshots and replays include it.
+Duel difficulty: `mission.duel` overrides `threat` (bay_2: hpScale 3.6, Titan ×0.35, `sendHpScale` 2.25 = sent
+creatures' HP ×2.25 for both sides so a send is worth its credits).
 
 ## 7. Route format (`src/content/routes.js`)
 
@@ -205,8 +209,12 @@ damage (mortar impacts, then towers in placement order) → **lethal hits resolv
 leaks → per-board settlement check → match outcome check across all boards → wave settlement.
 
 - Targeting: farthest along route in range; ties → earlier spawn (lower uid). Cryo skips enemies already frozen.
-- Cryo: contact from any Jet adds `DT` progress (no stacking); a tick without contact resets progress;
-  0.9 s → frozen (longest duration among jets in contact); thaw → 2 s immunity (still chilled/slowed).
+- Cryo: chills the 2 farthest targets in range (Wide Spray 3; balance pass, brief = 1). Contact from any Jet
+  adds `DT` progress (no stacking); a tick without contact resets progress; 0.9 s → frozen (longest duration
+  among jets in contact); thaw → 2 s immunity (still chilled/slowed).
+- Shatter: hard-frozen creatures take ×`RULES.frozenDamageTaken` (2.5) damage from every source.
+- Bolt: shots fly `attack.travel` (0.2 s) and land on the chosen target if it is still alive; towers don't
+  track pending hits, so several Bolts can overkill one target. `shotFired.travel` gives the flight time.
 - Slow: strongest of chill (30% × creature.chillMultiplier) and quake (20%); frozen = 0 speed.
 - Damage = base × (1 − armor × (1 − pierce)) × (Titan core closed ? 0.25 : 1). Piercing halves armor only.
 - Splitjaw: on death, two offspring at its route position on the **next** tick unless frozen at death.
@@ -219,30 +227,52 @@ leaks → per-board settlement check → match outcome check across all boards �
 - Mission objective kinds (star 3, on a clear): `kill`, `kill_frozen`, `contracts`, `min_lives`, `no_tower`.
 - HP of every spawned creature = `creature.hp × mission.threat.hpScale` (see §9).
 
-## 9. Balance notes (campaign)
+## 9. Balance notes (campaign + duel)
 
-`mission.threat.hpScale` multiplies creature HP per mission (the creature table stays brief-exact); it is
-the main tuning knob, with `startLives`. Measured headless with `runPlan` over 40 generated "sensible"
-Cryo+Bolt+Mortar builds (spend everything, upgrade when affordable) plus 3 weak builds (one Bolt, or
-Cryo+Bolt only), 10 s decision pause per intermission:
+### Knobs (all data)
+- `mission.threat`: `hpScale`, `hpRamp` (per wave; soft early, hard late), `creatureHp` (per creature),
+  `spacing` (per-creature pack spacing, s), `groupOffsets`. `mission.duel` overrides them in Vs Bot and adds
+  `sendHpScale`, `bot` (profile id). Test Bay and failed-wave practice run on brief / recorded values.
+- Shared full-mission recipe (missions.js): spacing Skitter 0.35 / Crawler 1.6 / Splitjaw 1.6 s,
+  Titan ×0.6, Splitjaw offspring ×2.5, ramps 0.7 → 1.2–1.25, finales open groups at 0/7/14/21 s.
+  Tight Skitter swarms punish stacked Bolts (overkill), spread Splitjaws/Crawlers punish stacked Mortars,
+  tougher offspring make frozen Splitjaw kills matter.
+- Tower/rule changes from the brief (unavoidable: with brief stats a Cryo Jet was strictly worse than
+  another damage tower, even with any enemy-side tuning): Cryo base targets 1 → 2, shatter ×2.5 on frozen
+  targets, Bolt travel 0.2 s. Prices, damage, intervals, ranges, freeze timings unchanged; the brief's
+  economy examples still hold (tests).
 
-| mission | waves | hpScale | lives | sensible wins | median lives (10th pct) | objective star | weak builds | length |
-|---|---|---|---|---|---|---|---|---|
-| bay_1 training | 4 | 1.0 | 20 | 40/40 | 20 | contract | win | ~2 min |
-| bay_2 | 8 | 2.0 | 20 | 40/40 | 10 (8) | Titan 8/40 | lose w5 | 5.6–6.5 |
-| bay_3 finale | 8 | 2.0 | 12 | 34/40 | 2 | 5 frozen SJ 5/40 | lose w3–4 | 5.6–6.5 |
-| hydro_1 | 6 | 2.0 | 20 | 40/40 | 17 (14) | 6 frozen SJ 5/40 | lose w4–5 | 3.9–4.6 |
-| hydro_2 | 7 | 1.7 | 20 | 40/40 | 14 (11) | ≥14 lives ~half | lose w4–5 | 5.1–5.9 |
-| hydro_3 finale | 8 | 1.7 | 20 | 37/40 | 11 (1) | Titan 25/40 | lose w4 | 6.1–7.3 |
-| ext_1 | 6 | 1.3 | 20 | 40/40 | 16 (14) | no Mortar (needs a no-Mortar build; wins) | lose w4 | 4.3–5.2 |
-| ext_2 | 7 | 1.2 | 20 | 40/40 | 10 (7) | ≥12 lives 12/40 | lose w3 | 5.0–5.9 |
-| ext_3 finale | 8 | 1.25 | 20 | 33/40 | 7 | Titan 33/40 | lose w3 | 6–7 |
+### Archetypes (8 deterministic build variants each, upgrades as credits allow, 6 s decision pause)
+`m` = median lives on wins, `L…` = waves where losses happened. mix = Cryo + Bolt + Mortar.
 
-At brief HP (hpScale 1.0) every sensible bay_2 build is flawless and kills the Titan, hence the scaling.
-Outcomes are cliff-shaped around the Titan (a leak costs 8), so tune against many build orders, not one.
-Known degenerate line: stacking Bolt Arrays on central pads stays flawless — consider a Bolt range/cost change.
-Duel (bay_2, scripted sensible player vs bot, 12 seeds): 4 wins / 2 losses / 6 draws, mostly 12–12 when both
-sides leak the Titan — a duel-specific tie-break or Titan tuning may be wanted.
+| mission | mono-Bolt | mono-Mortar | Bolt+Mortar | Cryo+Bolt | mix (1 Cryo) | mix (2 Cryo) | length |
+|---|---|---|---|---|---|---|---|
+| **before** bay_2 | 8/8 flawless | 8/8 m12 | — | 8/8 m10 | — | 8/8 m12 | 5–7 |
+| **before** hydro_3 | 8/8 flawless | 8/8 flawless | — | 7/8 m7 | — | 8/8 m8 | |
+| **before** ext_3 | 8/8 flawless | 8/8 flawless | — | 6/8 m7 | — | 8/8 m9 | |
+| bay_1 (training) | 8/8 m20 | 8/8 m20 | 8/8 m20 | 8/8 m20 | 8/8 m20 | 8/8 m20 | 1.7 |
+| bay_2 | 0/8 (w7–8) | 0/8 (w8) | 5/8 m3 | 4/8 m6 | 8/8 m12 | 8/8 m12 | 6.1–6.5 |
+| bay_3 (12 lives) | 2/8 m3 | 0/8 | 0/8 | 0/8 | 8/8 m4 | 8/8 m4 | 6.0–6.5 |
+| hydro_1 | 4/8 m3 | 0/8 | 5/8 m4 | 1/8 | 8/8 m8 | 8/8 m8 | 4.7–5.3 |
+| hydro_2 | 5/8 m2 | 1/8 | 7/8 m6 | 4/8 m4 | 8/8 m13 | 8/8 m13 | 6.1–6.2 |
+| hydro_3 | 0/8 | 1/8 m2 | 0/8 | 1/8 | 8/8 m8 | 8/8 m8 | 6.9–7.0 |
+| ext_1 | 0/8 (w5) | 8/8 m10 | 4/8 m2 | 0/8 | 8/8 m14 | 8/8 m14 | 4.4–5.8 |
+| ext_2 | 0/8 | 8/8 m10 | 2/8 m4 | 0/8 | 8/8 m16 | 8/8 m16 | 5.9–6.4 |
+| ext_3 | 0/8 | 2/8 m6 | 6/8 m7 | 1/8 | 6/8 m11 | 3/8 m4 | 6.0–7.0 |
+
+Frozen Splitjaw kills per match: 0 without Cryo, 6–21 with Cryo (contracts and objective stars follow).
+Known: mono-Mortar still clears the two easier Exterior missions with ~10 lives (below the mixes' 14–16);
+Exterior's finale favours a single Cryo (two-Cryo builds struggle there); Cryo+Bolt without splash loses to
+tight Skitter swarms by design.
+
+### Vs Bot (bay_2, competent scripted player = balanced build + Skitter-pack sends from surplus)
+
+| | player | bot | draw | bot sends/match |
+|---|---|---|---|---|
+| before (bot v1, 30 seeds) | 27 | 0 | 3 | ~9 |
+| after (60 seeds) | 33 (55%) | 27 (45%) | 0 | 3.0 |
+
+Most pre-pass draws were 12–12 (both sides leaking the Titan); the duel threat fixes that.
 
 ## 10. Testing
 

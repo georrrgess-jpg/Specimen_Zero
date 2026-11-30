@@ -30,6 +30,8 @@ const clone = (o) => (typeof structuredClone === 'function' ? structuredClone(o)
 // ---------------------------------------------------------------- tower stats
 
 const statsCache = new Map();
+/** Tuning/tests only: call after mutating TOWERS data in-process. */
+export function clearTowerStatsCache() { statsCache.clear(); }
 export function towerStats(towerId, branch) {
   const key = towerId + '|' + (branch || '');
   let st = statsCache.get(key);
@@ -70,6 +72,28 @@ function newBoard(index, lives, credits) {
   };
 }
 
+/**
+ * Mission difficulty knobs (data in missions.js `threat`, overridden by `duel` in duel mode, then by opts):
+ *   hpScale    × every creature's HP
+ *   hpRamp     [w1, w2, …] extra × per wave (waves past the end reuse the last entry)
+ *   creatureHp { [creatureId]: × }   e.g. tougher Splitjaw offspring
+ *   spacing    { [creatureId]: s }   pack spacing override per creature (default RULES.packSpacing)
+ *   groupOffsets [s, …]              group opening times (default RULES.groupOffsets)
+ *   sendHpScale  × HP of creatures sent by a rival (duel; same for both sides)
+ * Stored in state so snapshots/practice replay the exact numbers.
+ */
+function resolveThreat(mission, mode, opts) {
+  const t = { ...((mission && mission.threat) || {}), ...((mode === 'duel' && mission && mission.duel) || {}) };
+  return {
+    hpScale: opts.hpScale ?? t.hpScale ?? 1,
+    hpRamp: opts.hpRamp ?? t.hpRamp ?? null,
+    creatureHp: opts.creatureHp ?? t.creatureHp ?? null,
+    spacing: opts.spacing ?? t.spacing ?? null,
+    groupOffsets: opts.groupOffsets ?? t.groupOffsets ?? null,
+    sendHpScale: opts.sendHpScale ?? t.sendHpScale ?? 1,
+  };
+}
+
 function initState(opts = {}) {
   const mode = opts.mode || 'solo';
   const mission = opts.missionId ? getMission(opts.missionId) : null;
@@ -94,13 +118,13 @@ function initState(opts = {}) {
     waveSetId,
     totalWaves: waves ? waves.length : 0,
     presetId: opts.presetId || null,
-    hpScale: opts.hpScale ?? (mission && mission.threat && mission.threat.hpScale) ?? 1,
+    ...resolveThreat(mission, mode, opts),
     seed,
     botSide,
-    bot: botSide === null || botSide === undefined ? null : createBotState(seed * 7919 + 17, botSide),
+    bot: botSide === null || botSide === undefined ? null : createBotState(seed * 7919 + 17, botSide, (mode === 'duel' && mission && mission.duel && mission.duel.bot) || opts.botProfile || 'standard'),
     // creation options (minus matchId), so rematch() starts a fresh run with the same settings
     opts: { missionId: opts.missionId, mode, routeId: opts.routeId, waveSetId: opts.waveSetId, lives: opts.lives,
-      budget: opts.budget, hpScale: opts.hpScale, seed, botSide },
+      budget: opts.budget, hpScale: opts.hpScale, hpRamp: opts.hpRamp, creatureHp: opts.creatureHp, spacing: opts.spacing, groupOffsets: opts.groupOffsets, seed, botSide },
     tick: 0,
     waveTick: 0,
     wave: 0,
@@ -410,9 +434,10 @@ export class Match {
     for (const b of s.boards) {
       b.pending = [];
       wave.groups.forEach((g, gi) => {
-        const off = RULES.groupOffsets[gi];
+        const off = (s.groupOffsets || RULES.groupOffsets)[gi];
+        const gap = g.spacing ?? (s.spacing && s.spacing[g.type]) ?? RULES.packSpacing;
         for (let k = 0; k < g.count; k++) {
-          b.pending.push({ at: off + k * RULES.packSpacing, type: g.type, origin: 'scheduled', wave: s.wave, group: gi, idx: k, count: g.count });
+          b.pending.push({ at: off + k * gap, type: g.type, origin: 'scheduled', wave: s.wave, group: gi, idx: k, count: g.count });
         }
       });
       b.pending.sort((a, c) => a.at - c.at);
@@ -443,6 +468,7 @@ export class Match {
       b.credits += income + paid;
       b.stats.earned += income + paid;
       b.shells = [];
+      b.bolts = [];
       for (const t of b.towers) t.targets = [];
       this.emit('waveSettled', b.index, { wave: s.wave, income, contractPaid: paid, credits: b.credits });
     }
@@ -546,8 +572,8 @@ export class Match {
       wave,
       dist,
       x: p.x, y: p.y, prevX: p.x, prevY: p.y, angle: p.angle,
-      hp: def.hp * s.hpScale,
-      maxHp: def.hp * s.hpScale,
+      hp: def.hp * this._hpMult(type, wave) * (origin === 'send' ? (s.sendHpScale ?? 1) : 1),
+      maxHp: def.hp * this._hpMult(type, wave) * (origin === 'send' ? (s.sendHpScale ?? 1) : 1),
       alive: true,
       frozen: 0,
       freezeDur: 0,
@@ -569,6 +595,13 @@ export class Match {
     }
     this.emit('enemySpawned', b.index, { uid: e.uid, creature: type, origin, x: e.x, y: e.y });
     return e;
+  }
+
+  _hpMult(type, wave) {
+    const s = this.s;
+    const ramp = s.hpRamp && wave >= 1 ? (s.hpRamp[Math.min(wave, s.hpRamp.length) - 1] ?? 1) : 1;
+    const per = (s.creatureHp && s.creatureHp[type]) ?? 1;
+    return (s.hpScale ?? 1) * ramp * per;
   }
 
   _inCore(dist) {
@@ -714,6 +747,16 @@ export class Match {
       }
       b.shells = keep;
     }
+    if (b.bolts && b.bolts.length) {
+      const keep = [];
+      for (const bo of b.bolts) {
+        bo.left -= DT;
+        if (bo.left > EPS) { keep.push(bo); continue; }
+        const e = b.enemies.find((x) => x.uid === bo.target);
+        if (e && e.alive) this._damage(b, e, bo.damage, bo.pierce, 'bolt', bo.tower);
+      }
+      b.bolts = keep;
+    }
     for (const t of b.towers) {
       const st = towerStats(t.towerId, t.branch);
       if (st.kind === 'cryo') continue;
@@ -724,8 +767,13 @@ export class Match {
       t.targets = [target.uid];
       t.cd += st.interval;
       if (st.kind === 'bolt') {
-        this.emit('shotFired', b.index, { towerUid: t.uid, towerId: t.towerId, target: target.uid, fromX: t.x, fromY: t.y, toX: target.x, toY: target.y, kind: 'bolt' });
-        this._damage(b, target, st.damage, st.pierce, 'bolt', t.uid);
+        this.emit('shotFired', b.index, { towerUid: t.uid, towerId: t.towerId, target: target.uid, fromX: t.x, fromY: t.y, toX: target.x, toY: target.y, kind: 'bolt', travel: st.travel || 0 });
+        if (st.travel > 0) {
+          // In flight: lands on that target after `travel` s (towers don't track pending damage → overkill is possible).
+          (b.bolts || (b.bolts = [])).push({ target: target.uid, left: st.travel, damage: st.damage, pierce: st.pierce, tower: t.uid });
+        } else {
+          this._damage(b, target, st.damage, st.pierce, 'bolt', t.uid);
+        }
       } else if (st.kind === 'mortar') {
         const sh = {
           id: s.nextShellId++, tower: t.uid, fromX: t.x, fromY: t.y, x: target.x, y: target.y,
@@ -760,6 +808,7 @@ export class Match {
     const def = CREATURES[e.type];
     let mult = 1 - def.armor * (1 - pierce);
     if (def.routePhases === 'core' && !e.coreOpen) mult *= def.coreClosedDamage;
+    if (e.frozen > 0) mult *= RULES.frozenDamageTaken ?? 1; // shatter: "freeze, then finish"
     const amount = base * mult;
     e.hp -= amount;
     this.emit('hit', b.index, { uid: e.uid, creature: e.type, amount, hp: Math.max(0, e.hp), source, coreOpen: def.routePhases === 'core' ? e.coreOpen : undefined });
@@ -821,7 +870,7 @@ export class Match {
     const time = s.waveTick * DT;
     let nextGroupIn = null;
     if (s.phase === 'combat' && waves) {
-      const offs = RULES.groupOffsets.slice(0, waves[s.wave - 1].groups.length);
+      const offs = (s.groupOffsets || RULES.groupOffsets).slice(0, waves[s.wave - 1].groups.length);
       const nxt = offs.find((o) => o > time + EPS);
       nextGroupIn = nxt === undefined ? null : nxt - time;
     }
