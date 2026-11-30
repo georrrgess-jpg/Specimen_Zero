@@ -6,6 +6,10 @@
 
 import { Router } from './ui/router.js';
 import { loadData, progress, applySettings } from './ui/data.js';
+import { setMusic, MENU_SCREENS } from './ui/musicMode.js';
+
+// menu music on menu screens (match/testbay switch to battle/boss in the match controller)
+window.addEventListener('sz:screen', (e) => { if (MENU_SCREENS.has(e.detail.id) && !q.get('mock')) setMusic('menu'); });
 
 const q = new URLSearchParams(location.search);
 const mock = q.get('mock') === '1';

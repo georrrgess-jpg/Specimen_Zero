@@ -243,6 +243,9 @@ if (want('win') || want('economy') || want('persist') || want('perf') || want('l
   await waitScreen(page, 'debrief');
   await sleep(500);
   await shot(page, 'debrief_win_bay2');
+  const music = await page.evaluate(() => window.SZ.musicLog || []);
+  const seq = (want) => { let i = 0; for (const m of music) if (m === want[i]) i++; return i === want.length; };
+  check('music modes: menu → battle → boss (Titan wave) → battle/off → menu on debrief', seq(['menu', 'battle', 'boss', 'off', 'menu']), music.join('→'));
   const stars = await page.evaluate(() => Number((document.querySelector('.db-stars .stars')?.getAttribute('aria-label') || '').match(/(\d) of 3/)?.[1] || 0));
   const save2 = JSON.parse(await readSave(page));
   check('bay_2 clear + stars saved; bay_3 unlocked', save2.missions.bay_2?.cleared && stars >= 1, `stars on screen ${stars}, save ${JSON.stringify(save2.missions.bay_2)}`);
@@ -511,8 +514,9 @@ if (want('pause')) {
   await sleep(600);
   const t2 = await page.evaluate(() => window.SZ.ctl.match.view().tick);
   check('pause: Resume continues the match', t2 > t1 && !(await page.locator('.modal').count()), `tick ${t1}→${t2}`);
+  await page.evaluate(() => { window.__oldCtl = window.SZ.ctl; });
   await mustTap(page, '.hud-menu'); await mustTap(page, '.modal button:has-text("Retry mission")');
-  await waitScreen(page, 'match'); await waitMatch(page);
+  await page.waitForFunction(() => window.SZ.ctl && window.SZ.ctl !== window.__oldCtl && window.SZ.ctl.renderer?.layout, null, { timeout: 15000 });
   const v = await view(page);
   check('pause: Retry mission restarts fresh', v.wave.current === 0 && v.towers.length === 0 && v.credits === 240);
   await context.close();

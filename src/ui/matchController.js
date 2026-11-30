@@ -15,6 +15,7 @@
 
 import { h, onTap } from './dom.js';
 import { BoardPreview } from './boardPreview.js';
+import { setMusic } from './musicMode.js';
 import { Data, progress, applyMatchResult, recordSpecies, setSetting } from './data.js';
 
 const REASONS = {
@@ -78,6 +79,7 @@ export class MatchController {
     this.audio = this.board.audio || mod?.getAudio?.() || null;
     this.audio?.setVolumes?.({ sfx: this.ui.settings.sfx, music: this.ui.settings.music });
     try { this.audio?.startAmbient?.(); } catch { /* audio is optional */ }
+    setMusic(this.match.view().boards[0]?.enemies?.some((e) => e.type === 'breach_titan') ? 'boss' : 'battle');
     this.hud.setHandlers(this.handlers());
     this.onSettings = (e) => { this.ui.settings = { ...e.detail }; this.audio?.setVolumes?.({ sfx: e.detail.sfx, music: e.detail.music }); };
     window.addEventListener('sz:settings', this.onSettings);
@@ -128,7 +130,13 @@ export class MatchController {
     switch (e.type) {
       // SPLIT PREVENTED, CORE OPEN and INCOMING are drawn in the lane by the renderer (pages 4, 7, 8).
       case 'speciesSeen': if (this.real) recordSpecies([e.creature]); break;
-      case 'waveStarted': if (this.mode !== 'testbay') this.waveBanner(e); break;
+      case 'waveStarted': {
+        if (this.mode !== 'testbay') this.waveBanner(e);
+        const boss = this.lastNextWave?.wave === e.wave && this.lastNextWave.groups.some((g) => Data.creatures[g.type]?.boss || g.type === 'breach_titan');
+        setMusic(boss ? 'boss' : 'battle');
+        break;
+      }
+      case 'waveSettled': setMusic('battle'); break;
       case 'contractAccepted': this.toast('Contract accepted', 'amber'); break;
       case 'contractCompleted': this.toast(`Contract complete +${e.reward ?? 30}`, 'amber'); break;
       case 'contractFailed': if (e.reason !== 'base_lost') this.toast('Contract failed', 'amber'); break;
@@ -303,6 +311,7 @@ export class MatchController {
     let applied = null;
     if (result && this.real) applied = applyMatchResult(result);
     try { this.audio?.stopAmbient?.(); } catch { /* optional */ }
+    setMusic('off'); // the outcome stinger plays clean; the debrief screen switches to menu music
     setTimeout(() => {
       if (this.destroyed) return;
       this.ctx.go('debrief', { mode: this.mode, missionId: this.missionId, result, debrief, applied, trail, match: m }, { replace: true });
