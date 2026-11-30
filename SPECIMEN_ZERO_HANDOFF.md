@@ -60,7 +60,20 @@ Silhouette rules: Cryo = one broad nozzle + cyan canister; Bolt = low 4-barrel c
 - [x] Sim core, content (3 sectors × 3 missions), save, Vs Bot duel + bot, balance pass — `npm test` (93 tests, ~3 s). API: `src/sim/README.md`.
 - [x] Art: 12 tower sprites + 11 props (`assets/towers`, `assets/props`), creatures/fx/scenes/arenas/logo (`assets/creatures`, `assets/fx`, `assets/scenes`). Manifests: `assets/MANIFEST_*.md`; contact sheets `_contact.png`. Generated with Higgsfield `gpt_image_2_6` (~70 credits total).
 - [x] UI shell + all screens + HUD (`src/ui`, `css`, screenshots `shots/ui/`), renderer/input/fx/audio (`src/render`, harness `render-dev.html`, `shots/render/`).
-- [ ] Integration/QA pass (layout, real save wiring, full-loop Playwright playtests, compare shots vs PDF) — in progress.
+- [x] Integration/QA (2 rounds): board fills height, rail is a column that may cover x>13.95; real save wiring; music modes; juice; duel rail/sends; e2e via touch taps.
+- [x] Music (3 Higgsfield loops, `assets/audio`), icons, PWA, `npm run build:web` (dist/, Capacitor webDir), docs (`README.md`, `docs/EXPORT.md`).
+- [x] claude.ai Artifact build: `npm run build:artifact` → `artifact-build/`; `node tools/test-artifact.mjs` (strict CSP + sandboxed frame + blocked storage). Published: https://claude.ai/artifact/1zWCZPeRrWAyifjiJfKG1v (republish = Artifact publish of `artifact-build/index.html` with all files in `artifact-build/.files.json`).
+
+### What passed (last run)
+- `npm test`: 93/93. `npm run test:e2e`: screens PASS, render PASS, gameplay 125/125 (bay_1+bay_2 win, loss→practice→reset→retry, reload persistence, Test Bay save byte-identical, economy 240→20→100→180→260, double-tap safety, duel sends/cooldown/INCOMING/rematch, hydro_1 + ext_1 full wins, pause menu, music modes, 4 viewports × 3 sectors layout).
+- Densest wave (bay_2 w7) headless: 16.7 ms avg / 16.8 p95 frame; sim+render+HUD ≈0.6 ms avg.
+- Viewports used: 640×360, 844×390 (simulated notch), 1280×720, 2340×1080 (simulated notch). No real devices.
+- Compare shots vs art book: `shots/compare/p01…p14_*.png` (page number = reference page).
+
+### Open issues / next tasks
+1. **Entry gate partly under the top strip** (0.45–0.83 tile) on all routes — needs SIM to move entry to y ≳ 2.2 (or a side entry) and re-run balance tests. Accept: gameplay layout WARN lines gone.
+2. Hydro/Exterior rail variants (wave-dot strip, SEND card in duel per pages 13/14); full-length e2e for hydro_2/3, ext_2/3; duel threat tuned only for bay_2.
+3. Real-device checks: Android/iOS builds via Capacitor (documented, not run), safe areas, audio unlock, haptics, GPU frame times; 1024 px store icon.
 
 ## 6. Deliberate deviations from the brief (tuning, flagged for the user)
 

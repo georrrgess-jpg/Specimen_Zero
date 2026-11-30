@@ -51,7 +51,13 @@ export class Hud {
       const W = r.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
       const H = r.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
       if (W <= 0 || H <= 0) return;
-      const g = matchGeometry(W, H, { tray: this.tray?.offsetHeight || 52 });
+      // the tray height depends on the tile size (css --tray-h), so estimate it from the same formula instead of
+      // measuring (a measurement taken before --tile exists would feed back into the scale)
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const trayFor = (S) => (innerHeight <= 430 ? 52 : Math.max(52, Math.min(4.6 * rem, S * 1.02)));
+      let g = matchGeometry(W, H);
+      g = matchGeometry(W, H, { tray: trayFor(g.scale) });
+      g = matchGeometry(W, H, { tray: trayFor(g.scale) });
       r.style.setProperty('--side', `${Math.floor(g.side)}px`);
       r.style.setProperty('--rail-w', `${Math.ceil(g.rail)}px`);
       r.style.setProperty('--tile', `${g.scale.toFixed(1)}px`);

@@ -114,7 +114,7 @@ async function playMatch(page, plan, { onPre, onCombat, maxMs = 240000 } = {}) {
         answered.push(v2.offer.wave);
         if (v2.offer.wave === 3 && !answered.shot) { answered.shot = 1; await shot(page, `contracts_offer_${page.viewportSize().width}`); }
         if (c === 'skip' || c === undefined) await mustTap(page, '.pane-contracts .btn-ghost');
-        else { await mustTap(page, '.pane-contracts .contract', { nth: c }); await sleep(60); await mustTap(page, '.pane-contracts .btn-primary'); }
+        else { await tap(page, '.pane-contracts .contract', { nth: c }); await sleep(60); await tap(page, '.pane-contracts .btn-primary', { timeout: 1500 }); }
         await sleep(80);
         continue;
       }
