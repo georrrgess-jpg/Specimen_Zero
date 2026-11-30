@@ -29,6 +29,8 @@ const bv = createBoardView(host, {
   onBackgroundTap: () => { taps.push({ kind: 'background' }); state.armed = null; state.preview = null; state.selected = null; syncUi(); },
 });
 const { renderer, input, audio } = bv;
+// rival-preview style schematic (miniMode) drawn from the same live state
+const mini = createBoardView($('mini'), { match, audio: false, miniMode: true, options: { miniMode: true, autoDpr: false } });
 Object.assign(window.__sz, { renderer, input, audio, get match() { return match; } });
 
 // ---------------------------------------------------------------- HUD stubs
@@ -107,12 +109,14 @@ function loop(t) {
   if (!state.paused && window.__sz.live !== false) {
     const s0 = performance.now();
     if (state.auto) player.update(dt * state.speed);
+    window.__sz.onFrame?.();
     match.step(dt, state.speed);
     perf.sim.push(performance.now() - s0);
     pump(match.drainEvents());
   }
   const r0 = performance.now();
   renderer.frame(t);
+  if ((frameNo & 1) === 0) mini.renderer.frame(t);
   perf.render.push(performance.now() - r0);
   perf.frameDt.push(dt * 1000);
   perf.enemies.push(renderer.view?.boards?.[0]?.enemies?.length || 0);
@@ -127,14 +131,15 @@ function loop(t) {
 }
 
 // ---------------------------------------------------------------- capture scenarios
+const PLANS = {};
 const LEAN_PLAN = { build: [{ padId: 'p2', towerId: 'cryo' }, { padId: 'p6', towerId: 'bolt' }, { padId: 'p5', towerId: 'mortar' }], contracts: { 3: 'A', 6: 'B' } };
 const SHOWCASE_PLAN = { build: [{ padId: 'p5', towerId: 'cryo' }, { padId: 'p6', towerId: 'bolt' }, { padId: 'p2', towerId: 'mortar' }], contracts: { 3: 'A', 6: 'A' } };
 const DENSE_PLAN = { build: [{ padId: 'p6', towerId: 'cryo' }, { padId: 'p7', towerId: 'bolt' }, { padId: 'p5', towerId: 'mortar' }], contracts: { 3: 'A', 6: 'A' } };
-let scenarioPlan = DEMO_PLAN;
+let scenarioPlan = { dense: DENSE_PLAN, showcase: SHOWCASE_PLAN }[q.get('plan')] || DEMO_PLAN;
 function freshPlayMatch() {
   match = createMatch({ missionId: q.get('mission') || 'bay_2' });
   player = new PlanPlayer(match, scenarioPlan, { pause: 1.2 });
-  renderer.setMatch(match);
+  renderer.setMatch(match); mini.renderer.setMatch(match);
 }
 /** Headless fast-forward until pred(match, eventsThisTick) → returns tick, or -1. */
 function findTick(pred, maxTicks = 30 * 60 * 25) {
@@ -201,10 +206,19 @@ const SCENARIOS = {
   },
   stress() {
     // Test Bay: towers + a big mixed pack for a worst-case frame-time check
+    // 40 specimens spread along the lane, topped up every frame, with 6 towers firing
     match = createTestBay({ routeId: 'specimen_bay', budget: 99999 });
-    renderer.setMatch(match);
+    renderer.setMatch(match); mini.renderer.setMatch(match);
     for (const [padId, towerId] of [['p2', 'cryo'], ['p6', 'bolt'], ['p5', 'mortar'], ['p3', 'bolt'], ['p7', 'cryo'], ['p1', 'mortar']]) match.placeTower({ padId, towerId });
-    for (const [type, count] of [['skitter', 16], ['hull_crawler', 6], ['splitjaw', 8], ['breach_titan', 1], ['skitter', 12]]) match.spawnPack({ type, count });
+    const mix = ['skitter', 'hull_crawler', 'splitjaw', 'skitter', 'splitjaw_offspring', 'hull_crawler', 'splitjaw', 'skitter'];
+    let k = 0;
+    const top = () => {
+      const n = match.state.boards[0].enemies.length;
+      for (let i = n; i < 40; i++) match.debugSpawn({ type: mix[k++ % mix.length], dist: n === 0 ? i * 0.75 : Math.random() * 3 });
+      if (!match.state.boards[0].enemies.some((e) => e.type === 'breach_titan')) match.debugSpawn({ type: 'breach_titan', dist: 8 });
+    };
+    top();
+    window.__sz.onFrame = top;
     return 0;
   },
 };
@@ -219,7 +233,7 @@ async function boot() {
     let t = 0;
     try { t = SCENARIOS[scenario](); } catch (e) { console.error('scenario failed', e); }
     if (scenario === 'stress') { window.__sz.live = true; player.enabled = false; state.auto = false; requestAnimationFrame(loop); }
-    else { renderer.frame(t + 16, { alpha: 0.5 }); hudText(match.view()); syncUi(true); }
+    else { renderer.frame(t + 16, { alpha: 0.5 }); mini.renderer.frame(t + 16, { alpha: 0.5 }); hudText(match.view()); syncUi(true); }
     window.__sz.frameAt = (dtMs) => { t += dtMs; renderer.frame(t, { alpha: 0.5 }); };
   } else {
     const skip = +(q.get('skipTo') || 0);

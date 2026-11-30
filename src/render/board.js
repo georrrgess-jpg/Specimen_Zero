@@ -328,8 +328,8 @@ export class BoardRenderer {
       }
       case 'waveSettled': {
         const ex = this.route?.exit;
-        if (ex && ev.income) this._float(`+${ev.income}`, ex.x - 1.4, ex.y - 1.6, COL.amber, 1, '¢');
-        if (ex && ev.contractPaid) this._float(`+${ev.contractPaid} CONTRACT`, ex.x - 1.6, ex.y - 2.3, COL.cyan, 0.85);
+        if (ex && ev.income) this._float(`+${ev.income}`, ex.x + 0.7, ex.y - 2.1, COL.amber, 1, '¢');
+        if (ex && ev.contractPaid) this._float(`+${ev.contractPaid} CONTRACT`, ex.x + 0.4, ex.y - 2.8, COL.cyan, 0.85);
         break;
       }
       default: break;
@@ -987,7 +987,8 @@ export class BoardRenderer {
       const def = CREATURE_DRAW[e.type] || CREATURE_DRAW.skitter;
       const p = this._enemyPos(e);
       const w = def.bar, h = isTitan ? 0.13 : 0.09;
-      const x = p.x - w / 2, y = p.y - def.size * (isTitan ? 0.78 : 0.62);
+      const minY = Math.max(0.05, (this.layout?.overlay?.top ?? 0) + 0.1) + (isTitan && e.coreOpen ? 0.45 : 0);
+      const x = p.x - w / 2, y = Math.max(minY, p.y - def.size * (isTitan ? 0.78 : 0.62)); // keep boss bar/tag out from under the top strip
       const f = clamp(e.hp / e.maxHp, 0, 1);
       ctx.fillStyle = COL.navy; ctx.fillRect(x - 0.035, y - 0.035, w + 0.07, h + 0.07);
       ctx.fillStyle = '#2A3442'; ctx.fillRect(x, y, w, h);
@@ -996,7 +997,7 @@ export class BoardRenderer {
       ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(x, y, w * f, h * 0.35);
       if (isTitan && e.coreOpen) {
         // CORE OPEN amber tag
-        const tw = 1.3, th = 0.3, tx = p.x - tw / 2, ty = y - th - 0.1;
+        const tw = 1.6, th = 0.3, tx = p.x - tw / 2, ty = y - th - 0.1;
         ctx.save();
         ctx.beginPath(); ctx.moveTo(tx + 0.1, ty); ctx.lineTo(tx + tw, ty); ctx.lineTo(tx + tw - 0.1, ty + th); ctx.lineTo(tx, ty + th); ctx.closePath();
         ctx.fillStyle = '#1A1408'; ctx.fill(); ctx.strokeStyle = COL.amber; ctx.lineWidth = 0.04; ctx.stroke();

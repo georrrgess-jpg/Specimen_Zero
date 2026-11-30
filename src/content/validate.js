@@ -3,7 +3,7 @@
 import { RULES } from './rules.js';
 import { TOWERS, STARTER_KIT } from './towers.js';
 import { CREATURES } from './creatures.js';
-import { ROUTES } from './routes.js';
+import { ROUTES, PLAYABLE } from './routes.js';
 import { distanceToPath, routeLength } from '../sim/route.js';
 import { WAVE_SETS } from './waves.js';
 import { MISSIONS, SECTORS, FIRST_MISSION } from './missions.js';
@@ -14,7 +14,9 @@ import { SPECIES_LOG } from './speciesLog.js';
 import { TESTBAY_PRESETS } from './testbay.js';
 
 const MIN_PAD_CLEARANCE = 1.3;
-const OBJECTIVE_KINDS = new Set(['kill', 'kill_frozen', 'contracts']);
+const OBJECTIVE_KINDS = new Set(['kill', 'kill_frozen', 'contracts', 'min_lives', 'no_tower']);
+const MAX_WAVES = 8;
+const inPlay = (x, y) => x >= PLAYABLE.xMin && x <= PLAYABLE.xMax && y >= PLAYABLE.yMin && y <= PLAYABLE.yMax;
 const CONTRACT_KINDS = new Set(['kill_frozen', 'kill_before_flag']);
 
 export function validateContent() {
@@ -53,12 +55,17 @@ export function validateContent() {
 
   for (const r of Object.values(ROUTES)) {
     if (!Array.isArray(r.path) || r.path.length < 2) { err(`route ${r.id}: path too short`); continue; }
-    for (const [x, y] of r.path) if (x < 0 || y < 0 || x > r.board.w || y > r.board.h) err(`route ${r.id}: path point (${x},${y}) off board`);
+    const real = r.sector !== 'test'; // test fixtures may use other board sizes
+    for (const [x, y] of r.path) {
+      if (x < 0 || y < 0 || x > r.board.w || y > r.board.h) err(`route ${r.id}: path point (${x},${y}) off board`);
+      else if (real && !inPlay(x, y)) err(`route ${r.id}: path point (${x},${y}) outside playable area`);
+    }
     const ids = new Set();
     for (const p of r.pads) {
       if (ids.has(p.id)) err(`route ${r.id}: duplicate pad ${p.id}`);
       ids.add(p.id);
       if (p.x < 0 || p.y < 0 || p.x > r.board.w || p.y > r.board.h) err(`route ${r.id}: pad ${p.id} off board`);
+      else if (real && !inPlay(p.x, p.y)) err(`route ${r.id}: pad ${p.id} outside playable area`);
       const d = distanceToPath(r, p.x, p.y);
       if (d < MIN_PAD_CLEARANCE - 1e-9) err(`route ${r.id}: pad ${p.id} only ${d.toFixed(2)} tiles from path`);
     }
@@ -82,6 +89,9 @@ export function validateContent() {
     const set = WAVE_SETS[m.waveSet];
     if (!route) err(`mission ${m.id}: unknown route ${m.route}`);
     if (!set) { err(`mission ${m.id}: unknown waveSet ${m.waveSet}`); continue; }
+    if (set.length > MAX_WAVES) err(`mission ${m.id}: more than ${MAX_WAVES} waves`);
+    if (m.finale && set.length !== MAX_WAVES) err(`mission ${m.id}: a sector finale has ${MAX_WAVES} waves`);
+    if (route && m.sector !== 'test' && route.sector !== m.sector) err(`mission ${m.id}: route ${route.id} belongs to sector ${route.sector}`);
     if (!SECTORS[m.sector]) err(`mission ${m.id}: unknown sector ${m.sector}`);
     else if (!SECTORS[m.sector].missions.includes(m.id)) err(`mission ${m.id}: not listed in sector ${m.sector}`);
     for (const [waveStr, offerId] of Object.entries(m.contracts || {})) {
@@ -99,6 +109,8 @@ export function validateContent() {
     const o = m.objective;
     if (!o || !OBJECTIVE_KINDS.has(o.kind)) err(`mission ${m.id}: bad objective`);
     else if (o.creature && !CREATURES[o.creature]) err(`mission ${m.id}: objective unknown creature`);
+    else if (o.kind === 'no_tower' && !TOWERS[o.tower]) err(`mission ${m.id}: objective unknown tower`);
+    else if (o.kind === 'kill' && o.creature && !set.some((w) => w.groups.some((g) => g.type === o.creature))) err(`mission ${m.id}: objective creature never spawns`);
   }
 
   for (const offer of Object.values(CONTRACT_OFFERS)) {
@@ -113,6 +125,8 @@ export function validateContent() {
     for (const mid of s.missions) if (!MISSIONS[mid]) err(`sector ${s.id}: unknown mission ${mid}`);
     if (s.finale && !s.missions.includes(s.finale)) err(`sector ${s.id}: finale not in missions`);
     if (s.next && !SECTORS[s.next]) err(`sector ${s.id}: unknown next sector ${s.next}`);
+    for (const mid of s.missions) if (MISSIONS[mid] && MISSIONS[mid].sector !== s.id) err(`sector ${s.id}: mission ${mid} has sector ${MISSIONS[mid].sector}`);
+    if (s.id !== 'test' && s.missions.length && !s.finale) err(`sector ${s.id}: missing finale`);
   }
   if (!MISSIONS[FIRST_MISSION]) err('FIRST_MISSION unknown');
 
@@ -120,6 +134,8 @@ export function validateContent() {
   for (const f of Object.values(FEATS)) {
     if (!TOWERS[f.tower]) err(`feat ${f.id}: unknown tower`);
     if (f.when.creature && !CREATURES[f.when.creature]) err(`feat ${f.id}: unknown creature`);
+    if (f.when.killerTower && !TOWERS[f.when.killerTower]) err(`feat ${f.id}: unknown killerTower`);
+    if (!['enemyDied', 'mortarImpact'].includes(f.when.event)) err(`feat ${f.id}: unknown event ${f.when.event}`);
     if (!COSMETICS[f.reward]) err(`feat ${f.id}: unknown reward ${f.reward}`);
   }
   for (const c of Object.values(COSMETICS)) if (!TOWERS[c.tower]) err(`cosmetic ${c.id}: unknown tower`);

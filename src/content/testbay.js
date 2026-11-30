@@ -1,5 +1,6 @@
 // Test Bay presets. `failed_wave` is special: it is built from a match's waveStartSnapshot
 // (Match#createPractice) rather than from these fields.
+// Presets always run at brief HP (hpScale 1); mission threat scaling never applies in Test Bay.
 
 export const TESTBAY_PRESETS = {
   skitters: {

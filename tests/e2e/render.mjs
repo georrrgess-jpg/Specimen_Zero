@@ -49,6 +49,14 @@ if (only === 'all' || only === 'shots') {
   }
 }
 
+if (only === 'all' || only === 'shots') {
+  // reduced-flash variant of the signature moment
+  const { ctx, page } = await open({ width: 844, height: 390 }, 'capture=frozen_split&reduced=1', 2);
+  const file = join(outDir, 'frozen_split_reduced_844x390.png');
+  await page.screenshot({ path: file }); report.shots.push(file.replace(root + '/', ''));
+  await ctx.close();
+}
+
 if (only === 'all' || only === 'hits') {
   for (const vp of [{ width: 640, height: 360 }, ...SHOT_VPS]) {
     const { ctx, page } = await open(vp, 'capture=armed');
@@ -96,8 +104,8 @@ function stats(arr) {
 
 if (only === 'all' || only === 'perf') {
   for (const [vp, dpr, query, secs] of [
-    [{ width: 844, height: 390 }, 3, 'skipTo=7&auto=1&speed=1', 14],
-    [{ width: 2340, height: 1080 }, 1, 'skipTo=7&auto=1&speed=1', 14],
+    [{ width: 844, height: 390 }, 3, 'skipTo=7&plan=dense&auto=1&speed=1', 16],
+    [{ width: 2340, height: 1080 }, 1, 'skipTo=7&plan=dense&auto=1&speed=1', 16],
     [{ width: 844, height: 390 }, 3, 'capture=stress', 10],
   ]) {
     const { ctx, page } = await open(vp, query, dpr);

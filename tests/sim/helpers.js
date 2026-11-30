@@ -3,7 +3,7 @@ import { registerRoute } from '../../src/content/routes.js';
 import { registerWaveSet } from '../../src/content/waves.js';
 import { registerMission, SECTORS } from '../../src/content/missions.js';
 import { CONTRACT_OFFERS } from '../../src/content/contracts.js';
-import { createTestBay, createMatch, DT } from '../../src/sim/index.js';
+import { createTestBay, createMatch, DT, coverage } from '../../src/sim/index.js';
 
 // Straight line along y=5, 40 tiles. Pads at known x, 1.5 tiles off the lane.
 export const LINE = registerRoute({
@@ -100,3 +100,27 @@ export const WEAK_PLAN = {
   build: [{ padId: 'p2', towerId: 'cryo' }, { padId: 'p6', towerId: 'bolt' }],
   contracts: { 3: 'skip', 6: 'skip' },
 };
+
+/** Generic sensible build for any route: best-covering pads, Cryo+Bolt first, then Mortar and upgrades. */
+export function sensiblePlanFor(route, { noMortar = false } = {}) {
+  const pads = route.pads
+    .map((p) => ({ id: p.id, c: coverage(route, p.x, p.y, 5.2, 0.1) }))
+    .sort((a, b) => b.c - a.c || (a.id < b.id ? -1 : 1))
+    .map((p) => p.id);
+  const third = noMortar ? 'bolt' : 'mortar';
+  return {
+    build: [
+      { padId: pads[0], towerId: 'cryo' }, { padId: pads[1], towerId: 'bolt' },
+      { padId: pads[2], towerId: third }, { upgrade: pads[0], branch: 'deep_freeze' },
+      { padId: pads[3], towerId: 'bolt' }, { upgrade: pads[1], branch: 'rapid' },
+      { padId: pads[4], towerId: 'cryo' }, { upgrade: pads[2], branch: noMortar ? 'piercing' : 'heavy_shell' },
+      { padId: pads[5], towerId: 'bolt' }, { upgrade: pads[3], branch: 'piercing' },
+      { upgrade: pads[4], branch: 'wide_spray' }, { upgrade: pads[5], branch: 'rapid' },
+    ],
+    contracts: { 3: 'A', 6: 'B' },
+  };
+}
+export function weakPlanFor(route) {
+  const best = sensiblePlanFor(route).build[1].padId;
+  return { build: [{ padId: best, towerId: 'bolt' }] };
+}

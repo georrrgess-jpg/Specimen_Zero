@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="icon" href="data:,">
 <title>Specimen Zero — render harness</title>
 <link rel="stylesheet" href="css/tokens.css">
 <style>
@@ -33,14 +34,17 @@
   #hud-rail .row { display: flex; gap: 0.3rem; } #hud-rail .row > * { flex: 1; }
   #hud-rail h4 { margin: 0.2rem 0 0; font-family: 'SZ Display', Impact, sans-serif; font-style: italic; color: #54E4FF; }
   #log { font-size: 0.72rem; opacity: 0.75; white-space: pre-wrap; }
-  html.nohud #hud-top, html.nohud #hud-tray, html.nohud #hud-rail { display: none; }
+  #mini { position: fixed; right: calc(var(--safe-r) + 8px); bottom: 8px; width: calc(var(--rail-w) - 16px); aspect-ratio: 16 / 9; z-index: 4;
+    border: 1px solid rgba(84,228,255,0.5); }
+  html.nohud #mini, html.nohud #hud-top, html.nohud #hud-tray, html.nohud #hud-rail { display: none; }
 </style>
 </head>
 <body>
 <div id="board-host"></div>
-<header id="hud-top"><b>SPECIMEN ZERO</b><span class="t" id="t-wave">WAVE 0/8</span><span class="t" id="t-lives">♥ 20/20</span><span class="t" id="t-cred">◈ 240</span><span class="perf" id="t-perf"></span></header>
+<header id="hud-top"><b>SZ RENDER</b><span class="t" id="t-wave">WAVE 0/8</span><span class="t" id="t-lives">♥ 20/20</span><span class="t" id="t-cred">◈ 240</span><span class="perf" id="t-perf"></span></header>
 <nav id="hud-tray"></nav>
 <aside id="hud-rail"></aside>
+<div id="mini"></div>
 <script type="module" src="src/render/dev.js"></script>
 </body>
 </html>

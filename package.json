@@ -6,7 +6,7 @@
   "description": "Specimen Zero — landscape mobile tower defense (HTML5, offline-capable).",
   "scripts": {
     "start": "node tools/serve.mjs",
-    "test": "node --test tests/sim/",
+    "test": "node --test tests/sim/*.test.js",
     "test:e2e": "node tests/e2e/run.mjs",
     "shots": "node tools/shots.mjs"
   }

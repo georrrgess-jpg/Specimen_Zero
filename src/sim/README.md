@@ -6,7 +6,7 @@ inside the sim (only the default `matchId` uses them, and it never affects play)
 
 ```
 src/content/   editable data (stable ids, numbers only, no rules)
-src/sim/       rules: match.js (Match), route.js (geometry), autoplay.js (scripted play), index.js
+src/sim/       rules: match.js (Match), route.js (geometry), bot.js (Vs Bot), autoplay.js (scripted play), index.js
 src/state/     save.js (versioned localStorage progress)
 tests/sim/     node --test
 ```
@@ -22,9 +22,11 @@ import { createMatch, Match, createTestBay, TICK_RATE, DT,
 
 ```js
 const m = createMatch({ missionId: 'bay_2' });        // solo (1 board)
-// options: { missionId, mode:'solo'|'duel', matchId?, lives?, budget?, hpScale? }
-//   matchId = idempotency key for saving (default: random); a rematch must create a new match.
-//   lives/budget/hpScale override mission data (tests, tuning).
+// options: { missionId, mode:'solo'|'duel', matchId?, seed?, botSide?, lives?, budget?, hpScale? }
+//   matchId = idempotency key for saving (default: random). m.rematch(matchId?) = fresh run, same settings.
+//   duel: botSide defaults to 1 (the bot plays board 1 inside tick()/step(); the UI only acts for board 0).
+//         botSide: null = two manual boards (tests / future private match). seed drives the bot.
+//   lives/budget/hpScale override mission data (tests, tuning). Test Bay always runs at hpScale 1.
 m.step(dtSeconds, speed = 1);   // accumulates real time, runs whole ticks (max 12 per call); returns ticks run
 m.tick();                       // exactly one tick
 m.view();                       // render/HUD view (section 3) — fresh plain object each call
@@ -37,7 +39,7 @@ Mode `testbay` and `practice` are described in section 6.
 
 | phase | meaning | placement/upgrade | waits for |
 |---|---|---|---|
-| `deploy` | before wave 1 | yes | `startWave()` (duel: auto after 12 s) |
+| `deploy` | before wave 1 | yes | `startWave()` (duel: auto after 12 s; `startWave` → `wrong_mode`) |
 | `combat` | wave running | yes | settlement (all groups/sends/splits entered **and** no live enemies on every board) |
 | `intermission` | between waves | yes | `startWave()` (duel: auto after 8 s). A contract offer may be open. |
 | `won` / `lost` / `draw` | final | no | — (`view().outcome` filled) |
@@ -56,13 +58,15 @@ fails with a reason (`pad_occupied`, `already_upgraded`, `wrong_phase`, `already
 | `startWave()` | `{ ok, wave }` | `wrong_phase` (only in `deploy`/`intermission`; also expires an unanswered contract offer) |
 | `acceptContract({ board=0, choice })` choice `0`/`1` or `'A'`/`'B'` | `{ ok, contract }` | `no_offer`, `already_answered`, `bad_choice`, `wrong_phase` |
 | `skipContract({ board=0 })` | `{ ok }` | `no_offer`, `already_answered` |
-| `sendCreatures({ board=0, sendId })` duel only (`skitter_pack`, `crawler_send`) | `{ ok, credits, eta }` | `wrong_mode`, `wrong_phase`, `window_closed`, `cooldown`, `insufficient_funds`, `unknown_send` |
+| `sendCreatures({ board=0, sendId })` duel only (`skitter_pack` 30 → 4 Skitters, `crawler_send` 60 → 1 Hull Crawler) | `{ ok, credits, eta:3 }` | `wrong_mode`, `wrong_phase`, `window_closed`, `cooldown`, `insufficient_funds`, `unknown_send` |
+| `rematch(matchId?)` | new `Match` (deploy, same mission/mode/seed/bot) | — |
 | `spawnPack({ board=0, type, count })` testbay only | `{ ok }` | `wrong_mode`, `unknown_creature` |
 | `spawnPreset()` testbay only | `{ ok }` | `wrong_mode` |
 | `resetTestBay()` testbay/practice only (Reset button) | `{ ok }` | `wrong_mode` |
 | `debugSpawn({ board, type, dist, origin, wave, hp, frozen, thawImmune })` **tests/dev only** | `{ ok, uid }` | `unknown_creature` |
 
-All successful actions are appended to `m.state.actionLog` as `{ tick, name, args }`; `replayActions(log, opts)` rebuilds an identical match.
+All successful actions are appended to `m.state.actionLog` as `{ tick, name, args, bot? }`; `replayActions(log, opts, untilTick)`
+rebuilds an identical match (entries with `bot:true` are skipped — the seeded bot re-decides them identically).
 
 ## 3. `m.view()` shape
 
@@ -75,9 +79,12 @@ All successful actions are appended to `m.state.actionLog` as `{ tick, name, arg
   wave: { current, total, time /*s since wave start*/, nextGroupIn /*s or null*/ },
   outcome: null | { result:'won'|'lost'|'draw', winner /*board idx|null*/, tick, reason },
   nextWave: null | { wave, groups:[{ type, count }] },     // preview for the right rail
-  phaseTimer: null | seconds,                               // duel auto-advance countdown
-  boards: [{
-    index, lives, maxLives, credits,
+  phaseTimer: null | seconds,                               // duel auto-advance countdown (12 s setup, 8 s intermission)
+  botSide: null | 1,                                        // which board the bot plays
+  sendWindow: null | { open, fromWave:3, closesIn /*s*/ },  // duel only
+  boards: [{                                                // duel: boards[1] is the rival, full state (renderer miniMode)
+    index, isBot, lives, maxLives, credits,
+    sendWindowOpen,                                         // same for both boards (shared window)
     towers: [{ uid, towerId, padId, branch /*null|'cryo.deep_freeze'…*/, x, y, range,
                targets /*enemy uids being chilled/shot this tick*/, cooldown /*s until ready*/ }],
     pads:   [{ id, x, y, towerUid /*null if empty*/ }],
@@ -89,7 +96,7 @@ All successful actions are appended to `m.state.actionLog` as `{ tick, name, arg
     shells: [{ id, x, y /*impact point*/, fromX, fromY, t /*0..1 flight progress*/, radius }],
     contract: { offer: null | { wave, choices:[{ id, kind, creature, count, text }] , answered:bool },
                 active: null | { wave, id, kind, creature, count, progress, status:'pending'|'active'|'completed'|'failed', reward } },
-    sendCooldown /*s, duel*/, incoming:[{ type, count, eta /*s until first enters*/ }],
+    sendCooldown /*s, duel; runs across waves*/, incoming:[{ type, count /*not yet entered*/, eta /*s until next enters*/, sendId, from }],
     stats: { leaks, livesLost, kills, frozenKills, splitsPrevented }
   }]
 }
@@ -110,7 +117,7 @@ Each event: `{ type, tick, board?, ... }`. Positions in tiles.
 | `towerUpgraded` | uid, towerId, branch, cost, credits |
 | `shotFired` | towerUid, towerId, target, fromX, fromY, toX, toY, kind:`'bolt'` |
 | `mortarLaunched` | towerUid, shellId, fromX, fromY, x, y, travel |
-| `mortarImpact` | shellId, x, y, radius, hits, quake |
+| `mortarImpact` | shellId, x, y, radius, hits, kills, quake |
 | `hit` | uid, creature, amount, hp, source (`'bolt'`/`'mortar'`), coreOpen? |
 | `chillStart` | uid, towerUid |
 | `frozen` | uid, creature, duration, x, y |
@@ -125,7 +132,7 @@ Each event: `{ type, tick, board?, ... }`. Positions in tiles.
 | `contractCompleted` | id, reward (paid at settlement) |
 | `contractFailed` | id, reason `'incomplete'|'base_lost'` |
 | `waveSettled` | wave, income, contractPaid, credits |
-| `sendAccepted` / `sendIncoming` | sendId, creature, count, from, eta |
+| `sendAccepted` (sender board) / `sendIncoming` (receiver board, the 3 s warning) | sendId, creature, count, to/from, eta, credits |
 | `featProgress` | feat, count (this match) |
 | `outcome` | result, winner, reason |
 | `phase` | phase |
@@ -153,6 +160,18 @@ tb.spawnPack({ type:'splitjaw', count:3 });  tb.placeTower(...); tb.resetTestBay
 ```
 Phase is `testbay`; lives never end the run; no income, contracts, species, mastery or save writes.
 
+## 6b. Duel (Vs Bot)
+
+`createMatch({ missionId, mode:'duel' })` → two boards, separate wallets, same scheduled waves and the same
+contract offers on both. 12 s setup and 8 s intermissions run on `phaseTimer`. A wave settles only when both
+boards are clear (accepted late sends included). First base to 0 loses; both on the same tick → `draw`;
+after the last wave higher lives wins, equal → `draw`. Phase for board 0: `won` / `lost` / `draw`.
+Sends: waves 3–8, first 24 s, 8 s cooldown per sender (keeps running across waves), creatures enter the
+rival lane 3 s after acceptance with normal 0.6 s spacing; `origin:'send'`, so they never count for contracts.
+Bot (`bot.js`): Cryo + Bolt in setup, then Mortar, extra towers and upgrades on the best-covering pads;
+answers contract offers; sends Skitter packs / Crawlers in the window once it has 3 towers. Seeded and
+stored in state (`s.bot`), so snapshots and replays include it.
+
 ## 7. Route format (`src/content/routes.js`)
 
 ```js
@@ -164,8 +183,12 @@ Phase is `testbay`; lives never end the run; no income, contracts, species, mast
   pads: [{ id, x, y }],                 // ≥1.3 tiles from the centerline
   flagAt: 0.65,                         // contract early-stop flag (fraction of length)
   coreSections: [[0.30,0.43],[0.68,0.81]],  // Titan core-open sections (fractions)
-  landmarks: [{ type, x, y, w?, h?, rot? }] }
+  chevrons?: true,                      // draw direction chevrons on the lane (Exterior Array)
+  landmarks: [{ type, x, y, w?, h?, label? }] }  // type = prop/gate sprite id (planter_long, radiator_bank, gate_evac, …)
 ```
+Routes: `specimen_bay` (31.5 tiles), `hydroponics` (35.6, pads h1–h10), `exterior_array` (32.2, pads e1–e10).
+**Playable area** (`PLAYABLE` in routes.js, validated): lane centerline and pads stay within x ∈ [0, 13.4],
+y ∈ [1.4, 7.6]; the HUD top strip, bottom card tray and right rail overlay the rest. Landmarks may sit outside.
 Sim uses Euclidean tile distance for ranges (the 3/4 camera squash is render-only).
 Helpers (`src/sim/route.js`, re-exported from `routes.js` and `index.js`):
 `routeLength(route)`, `pointAt(route, dist) → {x,y,angle}`, `fractionAt(route, dist)`, `distanceToPath(route, x, y)`.
@@ -191,26 +214,38 @@ leaks → per-board settlement check → match outcome check across all boards �
   (also on the final wave, though nothing is left to buy).
 - Contracts count only `origin:'scheduled'` creatures of that wave (`send`, `split`, `spawned` never count).
   `kill_before_flag` requires path position strictly `< flagAt × length`.
-- Mastery feats (`featProgress`) and `speciesSeen` are emitted only in real modes (solo/duel).
+- Mastery feats (`featProgress`) and `speciesSeen` are emitted only in real modes (solo/duel). Feats:
+  `cryo_glacier` (12 frozen Splitjaws), `bolt_marksman` (150 defeats by Bolt), `mortar_quake` (25 shells that defeat ≥ 2).
+- Mission objective kinds (star 3, on a clear): `kill`, `kill_frozen`, `contracts`, `min_lives`, `no_tower`.
 - HP of every spawned creature = `creature.hp × mission.threat.hpScale` (see §9).
 
-## 9. Balance notes (Specimen Bay)
+## 9. Balance notes (campaign)
 
-Measured headless with `runPlan` over 40 generated "sensible" Cryo+Bolt+Mortar build orders (spend everything,
-upgrade as credits allow) plus weak builds; 10 s decision pause per intermission:
+`mission.threat.hpScale` multiplies creature HP per mission (the creature table stays brief-exact); it is
+the main tuning knob, with `startLives`. Measured headless with `runPlan` over 40 generated "sensible"
+Cryo+Bolt+Mortar builds (spend everything, upgrade when affordable) plus 3 weak builds (one Bolt, or
+Cryo+Bolt only), 10 s decision pause per intermission:
 
-| mission | hpScale | lives | sensible builds | weak (Cryo+Bolt only / 1–2 Bolts) | Titan killed | length |
-|---|---|---|---|---|---|---|
-| bay_1 training | 1.0 | 20 | all win | single Bolt wins | — | ~2.5 min |
-| bay_2 full | 2.0 | 20 | 40/40 win, median ~10 lives left | lose at waves 4–8 | 9/40 | 5.6–6.3 min |
-| bay_3 finale | 2.0 | 12 | 34/40 win, mostly 1–2 lives left | lose at waves 3–7 | 9/40 | 5.6–6.3 min |
+| mission | waves | hpScale | lives | sensible wins | median lives (10th pct) | objective star | weak builds | length |
+|---|---|---|---|---|---|---|---|---|
+| bay_1 training | 4 | 1.0 | 20 | 40/40 | 20 | contract | win | ~2 min |
+| bay_2 | 8 | 2.0 | 20 | 40/40 | 10 (8) | Titan 8/40 | lose w5 | 5.6–6.5 |
+| bay_3 finale | 8 | 2.0 | 12 | 34/40 | 2 | 5 frozen SJ 5/40 | lose w3–4 | 5.6–6.5 |
+| hydro_1 | 6 | 2.0 | 20 | 40/40 | 17 (14) | 6 frozen SJ 5/40 | lose w4–5 | 3.9–4.6 |
+| hydro_2 | 7 | 1.7 | 20 | 40/40 | 14 (11) | ≥14 lives ~half | lose w4–5 | 5.1–5.9 |
+| hydro_3 finale | 8 | 1.7 | 20 | 37/40 | 11 (1) | Titan 25/40 | lose w4 | 6.1–7.3 |
+| ext_1 | 6 | 1.3 | 20 | 40/40 | 16 (14) | no Mortar (needs a no-Mortar build; wins) | lose w4 | 4.3–5.2 |
+| ext_2 | 7 | 1.2 | 20 | 40/40 | 10 (7) | ≥12 lives 12/40 | lose w3 | 5.0–5.9 |
+| ext_3 finale | 8 | 1.25 | 20 | 33/40 | 7 | Titan 33/40 | lose w3 | 6–7 |
 
-At brief HP (hpScale 1.0) every sensible bay_2 build is flawless and kills the Titan, so creature HP is doubled
-per mission instead of editing the brief's creature table. Known degenerate line: stacking Bolt Arrays on
-central pads (range 5.2 sees 20–28 of the 32 route tiles) stays flawless even at 2.0 — consider a Bolt range or cost change.
+At brief HP (hpScale 1.0) every sensible bay_2 build is flawless and kills the Titan, hence the scaling.
+Outcomes are cliff-shaped around the Titan (a leak costs 8), so tune against many build orders, not one.
+Known degenerate line: stacking Bolt Arrays on central pads stays flawless — consider a Bolt range/cost change.
+Duel (bay_2, scripted sensible player vs bot, 12 seeds): 4 wins / 2 losses / 6 draws, mostly 12–12 when both
+sides leak the Titan — a duel-specific tie-break or Titan tuning may be wanted.
 
 ## 10. Testing
 
-`npm test` (= `node --test tests/sim/`, which resolves to `tests/sim/index.js` and loads every `*.test.js`).
+`npm test` (= `node --test tests/sim/*.test.js`).
 `runPlan(match, { build:[...], contracts:{3:'A'} }, { pause, until, onTick })` in `autoplay.js` is the scripted
 player used by the tests and balance sweeps.

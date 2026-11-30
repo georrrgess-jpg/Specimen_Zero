@@ -15,6 +15,7 @@
     "shots/render/titan_2340x1080.png",
     "shots/render/dense_2340x1080.png",
     "shots/render/armed_2340x1080.png",
+    "shots/render/frozen_split_reduced_844x390.png",
     "shots/render/perf_skipTo_7_844x390.png",
     "shots/render/perf_skipTo_7_2340x1080.png",
     "shots/render/perf_capture_stress_844x390.png"
@@ -48,88 +49,88 @@
   "perf": [
     {
       "viewport": "844x390@3 (canvas dpr 2)",
-      "run": "skipTo=7&auto=1&speed=1",
-      "maxEnemies": 4,
+      "run": "skipTo=7&plan=dense&auto=1&speed=1",
+      "maxEnemies": 5,
       "drawMs": {
-        "n": 841,
-        "avg": 0.4,
-        "p95": 0.9,
-        "max": 4.2
+        "n": 961,
+        "avg": 0.41,
+        "p95": 0.8,
+        "max": 4.3
       },
       "drawMsBusiest": {
-        "n": 313,
-        "avg": 0.44,
-        "p95": 0.8,
+        "n": 624,
+        "avg": 0.41,
+        "p95": 0.7,
         "max": 4.2
       },
       "simMsPerFrame": {
-        "n": 841,
+        "n": 961,
         "avg": 0.03,
         "p95": 0.1,
-        "max": 0.2
+        "max": 0.3
       },
       "frameIntervalMs": {
-        "n": 841,
-        "avg": 16.69,
-        "p95": 16.8,
-        "max": 33.3
-      }
-    },
-    {
-      "viewport": "2340x1080@1 (canvas dpr 1)",
-      "run": "skipTo=7&auto=1&speed=1",
-      "maxEnemies": 4,
-      "drawMs": {
-        "n": 841,
-        "avg": 0.39,
-        "p95": 0.8,
-        "max": 7.6
-      },
-      "drawMsBusiest": {
-        "n": 313,
-        "avg": 0.44,
-        "p95": 0.8,
-        "max": 7.6
-      },
-      "simMsPerFrame": {
-        "n": 841,
-        "avg": 0.03,
-        "p95": 0.1,
-        "max": 0.6
-      },
-      "frameIntervalMs": {
-        "n": 841,
+        "n": 961,
         "avg": 16.67,
         "p95": 16.7,
         "max": 16.8
       }
     },
     {
-      "viewport": "844x390@3 (canvas dpr 2)",
-      "run": "capture=stress",
-      "maxEnemies": 2,
+      "viewport": "2340x1080@1 (canvas dpr 1)",
+      "run": "skipTo=7&plan=dense&auto=1&speed=1",
+      "maxEnemies": 5,
       "drawMs": {
-        "n": 590,
-        "avg": 0.67,
-        "p95": 0.8,
-        "max": 163.3
+        "n": 961,
+        "avg": 0.41,
+        "p95": 0.7,
+        "max": 4.2
       },
       "drawMsBusiest": {
-        "n": 197,
-        "avg": 0.37,
+        "n": 624,
+        "avg": 0.4,
         "p95": 0.6,
-        "max": 1.3
+        "max": 4.2
       },
       "simMsPerFrame": {
-        "n": 590,
+        "n": 961,
         "avg": 0.03,
         "p95": 0.1,
-        "max": 1.8
+        "max": 0.3
       },
       "frameIntervalMs": {
-        "n": 590,
-        "avg": 16.81,
+        "n": 961,
+        "avg": 16.68,
         "p95": 16.7,
+        "max": 33.3
+      }
+    },
+    {
+      "viewport": "844x390@3 (canvas dpr 2)",
+      "run": "capture=stress",
+      "maxEnemies": 42,
+      "drawMs": {
+        "n": 559,
+        "avg": 1.3,
+        "p95": 2.1,
+        "max": 171.6
+      },
+      "drawMsBusiest": {
+        "n": 559,
+        "avg": 1.3,
+        "p95": 2.1,
+        "max": 171.6
+      },
+      "simMsPerFrame": {
+        "n": 559,
+        "avg": 0.07,
+        "p95": 0.2,
+        "max": 1.5
+      },
+      "frameIntervalMs": {
+        "n": 559,
+        "avg": 17.71,
+        "p95": 33.3,
         "max": 100
       }
     }
@@ -148,29 +149,6 @@
     "1280x720": [],
     "2340x1080": []
   },
-  "consoleErrors": [
-    "[844x390 capture=frozen_split] Failed to load resource: the server responded with a status of 404 (Not Found)",
-    "[844x390 capture=upgrade] Failed to load resource: the server responded with a status of 404 (Not Found)",
-    "[844x390 capture=titan] Failed to load resource: the server responded with a status of 404 (Not Found)",
-    "[844x390 capture=dense] Failed to load resource: the server responded with a status of 404 (Not Found)",
-    "[844x390 capture=armed] Failed to load resource: the server responded with a status of 404 (Not Found)",
-    "[1280x720 capture=frozen_split] Failed to load resource: the server responded with a status of 404 (Not Found)",
-    "[1280x720 capture=upgrade] Failed to load resource: the server responded with a status of 404 (Not Found)",
-    "[1280x720 capture=titan] Failed to load resource: the server responded with a status of 404 (Not Found)",
-    "[1280x720 capture=dense] Failed to load resource: the server responded with a status of 404 (Not Found)",
-    "[1280x720 capture=armed] Failed to load resource: the server responded with a status of 404 (Not Found)",
-    "[2340x1080 capture=frozen_split] Failed to load resource: the server responded with a status of 404 (Not Found)",
-    "[2340x1080 capture=upgrade] Failed to load resource: the server responded with a status of 404 (Not Found)",
-    "[2340x1080 capture=titan] Failed to load resource: the server responded with a status of 404 (Not Found)",
-    "[2340x1080 capture=dense] Failed to load resource: the server responded with a status of 404 (Not Found)",
-    "[2340x1080 capture=armed] Failed to load resource: the server responded with a status of 404 (Not Found)",
-    "[640x360 capture=armed] Failed to load resource: the server responded with a status of 404 (Not Found)",
-    "[844x390 capture=armed] Failed to load resource: the server responded with a status of 404 (Not Found)",
-    "[1280x720 capture=armed] Failed to load resource: the server responded with a status of 404 (Not Found)",
-    "[2340x1080 capture=armed] Failed to load resource: the server responded with a status of 404 (Not Found)",
-    "[844x390 skipTo=7&auto=1&speed=1] Failed to load resource: the server responded with a status of 404 (Not Found)",
-    "[2340x1080 skipTo=7&auto=1&speed=1] Failed to load resource: the server responded with a status of 404 (Not Found)",
-    "[844x390 capture=stress] Failed to load resource: the server responded with a status of 404 (Not Found)"
-  ],
+  "consoleErrors": [],
   "failures": []
 }

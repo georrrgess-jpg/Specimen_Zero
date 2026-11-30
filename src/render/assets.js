@@ -11,7 +11,7 @@ const BASE = 'assets/';
 
 export const CREATURE_FILES = {
   skitter: ['creatures/skitter.png'],
-  hull_crawler: ['creatures/hull_crawler.png', 'creatures/crawler.png'],
+  hull_crawler: ['creatures/crawler.png', 'creatures/hull_crawler.png'],
   splitjaw: ['creatures/splitjaw.png'],
   splitjaw_crouch: ['creatures/splitjaw_crouch.png'],
   splitjaw_offspring: ['creatures/splitjaw_offspring.png'],
