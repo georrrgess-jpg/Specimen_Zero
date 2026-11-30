@@ -190,9 +190,11 @@ creatures' HP ×2.25 for both sides so a send is worth its credits).
   chevrons?: true,                      // draw direction chevrons on the lane (Exterior Array)
   landmarks: [{ type, x, y, w?, h?, label? }] }  // type = prop/gate sprite id (planter_long, radiator_bank, gate_evac, …)
 ```
-Routes: `specimen_bay` (31.5 tiles), `hydroponics` (35.6, pads h1–h10), `exterior_array` (32.2, pads e1–e10).
-**Playable area** (`PLAYABLE` in routes.js, validated): lane centerline and pads stay within x ∈ [0, 13.4],
-y ∈ [1.4, 7.6]; the HUD top strip, bottom card tray and right rail overlay the rest. Landmarks may sit outside.
+Routes: `specimen_bay` (31.5 tiles), `hydroponics` (35.6, pads h1–h10), `exterior_array` (31.4, pads e1–e10).
+**Playable area** (`PLAYABLE` in routes.js, validated): lane points and pads stay within x ∈ [0.9, 13.4],
+y ∈ [1.4, 7.6] — the HUD strip and card tray overlay the top/bottom of the board, the right rail may cover
+x > 13.4, the left edge is fully visible. Entry/exit points and `gate_*` landmarks sit at x ≥ 1.2 with the
+gate sprite (x ± w/2) fully on the board. Other landmarks are decoration and may sit outside.
 Sim uses Euclidean tile distance for ranges (the 3/4 camera squash is render-only).
 Helpers (`src/sim/route.js`, re-exported from `routes.js` and `index.js`):
 `routeLength(route)`, `pointAt(route, dist) → {x,y,angle}`, `fractionAt(route, dist)`, `distanceToPath(route, x, y)`.

@@ -12,8 +12,7 @@ const specimenBay = {
   // Serpentine (art book p.4): QUARANTINE top-left → right along the top → U-turn right →
   // left through the middle → U-turn left (inner bend) → right along the bottom → EVAC bottom-right.
   // Legs 7.8 / 7.0 / 8.1 tiles, U-turns ≈4.1, total ≈ 31.9. Corners are chamfered; the renderer may
-  // smooth them. Playable-area rule (validated): centerline and pads inside x ≤ 13.4 (right rail) and
-  // y ∈ [1.4, 7.6] (top HUD strip / bottom card tray overlay the art).
+  // smooth them. Playable-area rule: see PLAYABLE below.
   path: [
     [2.4, 1.4], [2.4, 1.8],             // drop out of the quarantine door (door art sits in the top strip)
     [10.2, 1.8],                        // top leg (→)
@@ -36,8 +35,8 @@ const specimenBay = {
     { id: 'p6', x: 6.6, y: 5.85 },  // between middle & bottom legs, centre
     { id: 'p7', x: 9.8, y: 5.85 },  // between middle & bottom legs, right
     { id: 'p8', x: 12.8, y: 5.6 },  // beside EVAC
-    { id: 'p9', x: 0.7, y: 2.9 },   // left of the quarantine drop
-    { id: 'p10', x: 0.4, y: 5.85 }, // outside the inner bend
+    { id: 'p9', x: 1.0, y: 2.9 },   // left of the quarantine drop
+    { id: 'p10', x: 12.6, y: 1.5 }, // outside the right U-turn, high
   ],
   flagAt: 0.65,
   coreSections: [[0.30, 0.43], [0.68, 0.81]],
@@ -84,8 +83,8 @@ const hydroponics = {
     { id: 'h6', x: 9.9, y: 5.85 },   // lower bed, right end
     { id: 'h7', x: 13.1, y: 3.1 },   // outside the right bend
     { id: 'h8', x: 12.9, y: 7.5 },   // beside EVAC
-    { id: 'h9', x: 0.4, y: 3.2 },    // beside ARRIVALS
-    { id: 'h10', x: 0.2, y: 6.0 },   // outside the left bend
+    { id: 'h9', x: 1.0, y: 3.2 },    // beside ARRIVALS
+    { id: 'h10', x: 12.6, y: 1.5 },  // outside the right bend, high
   ],
   flagAt: 0.65,
   coreSections: [[0.28, 0.40], [0.66, 0.78]],
@@ -119,11 +118,11 @@ const exteriorArray = {
     [7.0, 4.6],                           // notch up (↑)
     [3.0, 4.6],                           // notch top (←)
     [3.0, 7.2],                           // notch down (↓)
-    [0.6, 7.2],                           // out to EVAC (←)
+    [1.4, 7.2],                           // out to EVAC (←)
   ],
   laneWidth: 0.95,
   entry: { x: 1.4, y: 1.4, label: 'ARRIVALS' },
-  exit: { x: 0.6, y: 7.2, label: 'EVAC' },
+  exit: { x: 1.4, y: 7.2, label: 'EVAC' },
   pads: [
     { id: 'e1', x: 4.8, y: 3.2 },    // under the top straight, over the notch
     { id: 'e2', x: 8.4, y: 3.2 },    // under the top straight
@@ -131,7 +130,7 @@ const exteriorArray = {
     { id: 'e4', x: 5.0, y: 6.0 },    // inside the notch pocket
     { id: 'e5', x: 10.2, y: 5.8 },   // inside the loop, bottom-right
     { id: 'e6', x: 1.4, y: 5.0 },    // left of the notch
-    { id: 'e7', x: 0.3, y: 3.0 },    // beside ARRIVALS
+    { id: 'e7', x: 0.9, y: 3.2 },    // beside ARRIVALS
     { id: 'e8', x: 10.2, y: 3.4 },   // inside the top-right corner
     { id: 'e9', x: 8.4, y: 5.8 },    // inside the loop, beside the notch
     { id: 'e10', x: 13.0, y: 6.0 },  // outside the right side, low
@@ -141,7 +140,7 @@ const exteriorArray = {
   chevrons: true,
   landmarks: [
     { type: 'gate_arrivals', x: 1.4, y: 0.9, w: 1.6, h: 1.0 },
-    { type: 'gate_evac', x: -0.2, y: 7.0, w: 1.6, h: 1.4 },
+    { type: 'gate_evac', x: 1.4, y: 7.0, w: 1.6, h: 1.4 },
     { type: 'antenna_dish', x: 7.0, y: 0.6, w: 1.6, h: 1.6 },
     { type: 'radiator_bank', x: 0.2, y: 4.2, w: 0.9, h: 2.0 },
     { type: 'radiator_bank', x: 13.5, y: 4.8, w: 0.9, h: 2.0 },
@@ -158,8 +157,13 @@ export const ROUTES = {
   [exteriorArray.id]: exteriorArray,
 };
 
-/** Playable area shared by all boards: the HUD top strip, bottom card tray and right rail overlay the art. */
-export const PLAYABLE = { xMin: 0, xMax: 13.4, yMin: 1.4, yMax: 7.6 };
+/**
+ * Playable area shared by all boards (validated): lane points and pads inside x ∈ [0.9, 13.4], y ∈ [1.4, 7.6].
+ * The HUD strip and card tray overlay the top/bottom of the 16×9 board; the right rail (a layout column)
+ * may cover x > 13.4; the left edge is fully visible. Entry/exit points and gate landmarks sit at x ≥ 1.2
+ * and gate sprites (x ± w/2) stay fully on the board.
+ */
+export const PLAYABLE = { xMin: 0.9, xMax: 13.4, yMin: 1.4, yMax: 7.6, gateXMin: 1.2 };
 
 export function getRoute(id) {
   return ROUTES[id] || null;

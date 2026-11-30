@@ -70,6 +70,14 @@ export function validateContent() {
       const d = distanceToPath(r, p.x, p.y);
       if (d < MIN_PAD_CLEARANCE - 1e-9) err(`route ${r.id}: pad ${p.id} only ${d.toFixed(2)} tiles from path`);
     }
+    if (real) {
+      for (const end of ['entry', 'exit']) if (!(r[end].x >= PLAYABLE.gateXMin)) err(`route ${r.id}: ${end} x ${r[end].x} < ${PLAYABLE.gateXMin}`);
+      for (const lm of r.landmarks || []) {
+        if (!String(lm.type).startsWith('gate_')) continue;
+        const hw = (lm.w || 0) / 2;
+        if (lm.x < PLAYABLE.gateXMin || lm.x - hw < 0 || lm.x + hw > r.board.w) err(`route ${r.id}: ${lm.type} not fully on the board`);
+      }
+    }
     if (!(r.flagAt > 0 && r.flagAt < 1)) err(`route ${r.id}: flagAt out of range`);
     for (const [a, b] of r.coreSections || []) if (!(a >= 0 && b <= 1 && a < b)) err(`route ${r.id}: bad core section`);
     if (!(routeLength(r) > 0)) err(`route ${r.id}: zero length`);

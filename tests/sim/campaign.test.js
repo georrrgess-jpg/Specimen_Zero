@@ -26,6 +26,14 @@ test('every real route: 30–36 tiles, ~10 pads ≥1.3 from the lane, lane and p
       assert.ok(distanceToPath(r, p.x, p.y) >= 1.3, `${id} pad ${p.id} clearance`);
     }
   }
+  for (const id of ['specimen_bay', 'hydroponics', 'exterior_array']) {
+    const r = ROUTES[id];
+    for (const p of r.pads) assert.ok(p.x >= 0.9, `${id} pad ${p.id} x ≥ 0.9`);
+    assert.ok(r.entry.x >= 1.2 && r.exit.x >= 1.2, `${id} entry/exit x ≥ 1.2`);
+    for (const lm of r.landmarks.filter((l) => l.type.startsWith('gate_'))) {
+      assert.ok(lm.x >= 1.2 && lm.x - lm.w / 2 >= 0 && lm.x + lm.w / 2 <= r.board.w, `${id} ${lm.type} on board`);
+    }
+  }
   assert.equal(ROUTES.hydroponics.entry.label, 'ARRIVALS');
   assert.ok(ROUTES.exterior_array.exit.x < 3 && ROUTES.exterior_array.exit.y > 6, 'Exterior exit lower-left');
 });
