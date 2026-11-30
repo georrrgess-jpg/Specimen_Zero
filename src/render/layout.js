@@ -42,9 +42,10 @@ export const PLAYABLE_W = 13.95;
  * remaining width becomes equal side letterboxes. W/H = the safe-area content box of the match layout.
  * → { scale, rail, side } in css px.
  */
-export function matchGeometry(W, H, { railMin } = {}) {
+export function matchGeometry(W, H, { railMin, tray = 0, fitBottom = DEFAULT_FIT.bottom } = {}) {
   const rMin = railMin ?? Math.max(180, Math.min(320, W * 0.13));
-  const scale = Math.max(1, Math.min(H / 9, (W - rMin) / PLAYABLE_W));
+  // also keep the lowest pads (y ≤ 7.95) above the build tray when the board fills the height
+  const scale = Math.max(1, Math.min(H / 9, (W - rMin) / PLAYABLE_W, tray ? (H - tray) / fitBottom : Infinity));
   const rail = Math.min(W - PLAYABLE_W * scale, Math.max(rMin, (16 - 13.4) * scale));
   const side = Math.max(0, (W - PLAYABLE_W * scale - rail) / 2);
   return { scale, rail, side };
@@ -97,11 +98,11 @@ export function computeLayout({ vw, vh, dpr = 1, insets = {}, board = { w: 16, h
 function computeUnderRail({ vw, vh, dpr, insets, board, hud: h, maxDpr, playableW }) {
   const ins = { top: insets.top || 0, right: insets.right || 0, bottom: insets.bottom || 0, left: insets.left || 0 };
   const avail = Math.max(1, vw - ins.left - (h.rail ? 0 : ins.right));
-  const scale = Math.max(1, Math.min(vh / board.h, (avail - (h.rail || 0)) / playableW));
+  const topPx = h.top || 0, botPx = vh - (h.tray || 0);
+  const scale = Math.max(1, Math.min(vh / board.h, (avail - (h.rail || 0)) / playableW, h.tray ? botPx / DEFAULT_FIT.bottom : Infinity));
   const bw = board.w * scale, bh = board.h * scale;
   const ox = ins.left + Math.max(0, (avail - (h.rail || 0) - playableW * scale) / 2);
-  const oy = (vh - bh) / 2;
-  const topPx = h.top || 0, botPx = vh - (h.tray || 0);
+  const oy = Math.max(0, Math.min((vh - bh) / 2, botPx - DEFAULT_FIT.bottom * scale));
   const overlay = { top: (topPx - oy) / scale, bottom: (botPx - oy) / scale, right: (vw - (h.rail || 0) - ox) / scale };
   const d = Math.max(1, Math.min(maxDpr, dpr || 1));
   return {
@@ -132,6 +133,8 @@ export function routeIntrusions(L, route) {
     const n = Math.max(2, Math.ceil(Math.hypot(bx - ax, by - ay) / 0.25));
     for (let k = 0; k <= n; k++) {
       const x = ax + (bx - ax) * (k / n), y = ay + (by - ay) * (k / n);
+      // the first ~0.5 tile of lane is the drop out of the entry gate's mouth (drawn under the gate art)
+      if (Math.hypot(x - pts[0][0], y - pts[0][1]) < 0.5) continue;
       const t = L.overlay.top - (y - half);
       const b = (y + half) - L.overlay.bottom;
       const r = (x + half) - L.overlay.right;

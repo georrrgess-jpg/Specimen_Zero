@@ -426,3 +426,6 @@
 .build-card .bc-price { top: -0.55rem; bottom: auto; right: 0.6rem; }
 .build-card .bc-name { font-size: clamp(0.78rem, calc(var(--tile, 64px) * 0.25), 1.45rem); }
 .send-card .sc-name { font-size: clamp(0.75rem, calc(var(--rail-w) * 0.085), var(--fs-lg)); white-space: normal; text-overflow: clip; line-height: 1; }
+/* pause button fits the (now tile-scaled) strip; never taller than the strip unless the strip is < 44 px */
+#hud-top .hud-menu { width: max(44px, calc(var(--top-h) - 4px)); height: max(44px, calc(var(--top-h) - 4px)); align-self: flex-start; margin-top: 0; }
+.build-card .bc-name { font-size: max(11px, clamp(0.78rem, calc(var(--tile, 64px) * 0.25), 1.45rem)); }

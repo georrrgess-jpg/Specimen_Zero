@@ -51,7 +51,7 @@ export class Hud {
       const W = r.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
       const H = r.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
       if (W <= 0 || H <= 0) return;
-      const g = matchGeometry(W, H);
+      const g = matchGeometry(W, H, { tray: this.tray?.offsetHeight || 52 });
       r.style.setProperty('--side', `${Math.floor(g.side)}px`);
       r.style.setProperty('--rail-w', `${Math.ceil(g.rail)}px`);
       r.style.setProperty('--tile', `${g.scale.toFixed(1)}px`);
