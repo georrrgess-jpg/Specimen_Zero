@@ -27,11 +27,11 @@ const COL = {
 };
 // sprite canvas side (tiles), feet anchor y (fraction), hp bar width (tiles)
 const CREATURE_DRAW = {
-  skitter: { size: 1.2, foot: 0.8, bar: 0.6, shell: 'ice_shell_small', shellW: 1.0 },
-  splitjaw_offspring: { size: 1.1, foot: 0.8, bar: 0.5, shell: 'ice_shell_small', shellW: 0.95 },
-  splitjaw: { size: 1.65, foot: 0.8, bar: 0.8, shell: 'ice_shell', shellW: 1.55 },
-  hull_crawler: { size: 1.7, foot: 0.8, bar: 0.9, shell: 'ice_shell', shellW: 1.6 },
-  breach_titan: { size: 3.3, foot: 0.81, bar: 1.5, shell: null, shellW: 0 },
+  skitter: { size: 1.35, foot: 0.8, bar: 0.6, shell: 'ice_shell_small', shellW: 1.1 },
+  splitjaw_offspring: { size: 1.25, foot: 0.8, bar: 0.5, shell: 'ice_shell_small', shellW: 1.05 },
+  splitjaw: { size: 1.85, foot: 0.8, bar: 0.8, shell: 'ice_shell', shellW: 1.75 },
+  hull_crawler: { size: 1.85, foot: 0.8, bar: 0.9, shell: 'ice_shell', shellW: 1.75 },
+  breach_titan: { size: 3.5, foot: 0.81, bar: 1.5, shell: null, shellW: 0 },
 };
 // muzzle offsets from pad centre (tiles) when facing right
 const MUZZLE = {
@@ -271,7 +271,7 @@ export class BoardRenderer {
       case 'mortarImpact': {
         const R = ev.radius || 1.4;
         fx.burst('ring', ev.x, ev.y, { color: '#FF9A3D', r0: R * 0.2, r1: R, dur: 0.38 });
-        fx.burst('sprite', ev.x, ev.y - 0.25, { key: this.assets?.fx('explosion_orange'), size: 1.3, dur: 0.32 });
+        fx.burst('sprite', ev.x, ev.y - 0.25, { key: this.assets?.fx('explosion_orange'), size: 1.05, dur: 0.3, alpha: 0.9 });
         if (!this.opt.reducedFlash) fx.burst('flash', ev.x, ev.y, { color: 'rgba(255,190,110,0.9)', r1: R * 0.8, dur: 0.12 });
         fx.emit(3, C.ORANGE, ev.x, ev.y, { n: 12, speed: 3, up: 2.5, life: 0.45, size: 0.07 });
         fx.emit(4, C.DUST, ev.x, ev.y, { n: 8, speed: 1.5, up: 1, life: 0.6, size: 0.12, grav: 1, drag: 3 });
@@ -351,7 +351,10 @@ export class BoardRenderer {
       fx.emit(2, C.ICE, ev.x, ev.y - 0.3, { n: 22, speed: 3.2, up: 2.6, life: 0.5, size: 0.08 });
       fx.emit(1, C.WHITE, ev.x, ev.y - 0.3, { n: 10, speed: 1.8, up: 2, life: 0.45, size: 0.05, grav: 1 });
       fx.shake(0.1);
-      if (this.opt.splitCallout) this.transients.push({ kind: 'callout', text: 'SPLIT PREVENTED', x: ev.x, y: ev.y - 1.3, age: 0, dur: 1.0 });
+      if (this.opt.splitCallout) {
+        const minY = Math.max(0.5, (this.layout?.overlay?.top ?? 0) + 0.45);
+        this.transients.push({ kind: 'callout', text: 'SPLIT PREVENTED', x: clamp(ev.x, 1.6, (this.route?.board?.w || 16) - 1.6), y: Math.max(minY, ev.y - 1.45), age: 0, dur: 1.0 });
+      }
       return;
     }
     if (ev.frozen) {
@@ -500,18 +503,20 @@ export class BoardRenderer {
       dc.setLineDash([0.34, 0.24]); dc.strokeStyle = 'rgba(84,228,255,0.55)'; dc.lineWidth = 0.13; dc.stroke(path);
       dc.strokeStyle = '#E6FAFF'; dc.lineWidth = 0.06; dc.stroke(path);
     } else {
-      const inset = 0.1, rail = 0.07;
-      dc.setLineDash([0.36, 0.26]);
-      dc.strokeStyle = 'rgba(84,228,255,0.6)'; dc.lineWidth = lw - inset * 2 + 0.04; dc.stroke(path);
-      dc.globalCompositeOperation = 'destination-out'; dc.setLineDash([]);
-      dc.lineWidth = lw - inset * 2 - rail * 2 - 0.04; dc.stroke(path);
-      dc.globalCompositeOperation = 'source-over';
-      const core = mkCanvas(W, H), cc = core.getContext('2d');
-      cc.save(); this._worldTransform(cc, false); cc.lineJoin = 'round'; cc.setLineDash([0.36, 0.26]);
-      cc.strokeStyle = '#F2FCFF'; cc.lineWidth = lw - inset * 2 - 0.01; cc.stroke(path);
-      cc.globalCompositeOperation = 'destination-out'; cc.setLineDash([]); cc.lineWidth = lw - inset * 2 - rail * 2 + 0.01; cc.stroke(path);
+      // rails: glow band (rail wide) with a crisp white core, inset from the lane edge
+      const inset = 0.09, rail = 0.1, core = 0.045;
+      const railStroke = (cx, color, outerW, innerW) => {
+        cx.setLineDash([0.36, 0.26]); cx.strokeStyle = color; cx.lineWidth = outerW; cx.stroke(path);
+        cx.globalCompositeOperation = 'destination-out'; cx.setLineDash([]); cx.strokeStyle = '#000'; cx.lineWidth = innerW; cx.stroke(path);
+        cx.globalCompositeOperation = 'source-over';
+      };
+      const mid = lw - inset * 2 - rail;          // centre-to-centre distance of the two rails
+      railStroke(dc, 'rgba(84,228,255,0.55)', mid + rail, mid - rail);
+      const coreC = mkCanvas(W, H), cc = coreC.getContext('2d');
+      cc.save(); this._worldTransform(cc, false); cc.lineJoin = 'round';
+      railStroke(cc, '#F2FCFF', mid + core, mid - core);
       cc.restore();
-      dc.setTransform(1, 0, 0, 1, 0, 0); dc.drawImage(core, 0, 0);
+      dc.setTransform(1, 0, 0, 1, 0, 0); dc.drawImage(coreC, 0, 0);
     }
     dc.restore();
     lc.drawImage(dash, 0, 0);
@@ -811,8 +816,8 @@ export class BoardRenderer {
     else img = this.assets.scaled(key, devPx);
     if (!img) return;
     // drop shadow
-    ctx.fillStyle = 'rgba(5,10,18,0.32)';
-    ctx.beginPath(); ctx.ellipse(p.x + 0.04, p.y + 0.02, S * 0.3, S * 0.09, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(5,10,18,0.22)';
+    ctx.beginPath(); ctx.ellipse(p.x + 0.04, p.y + 0.02, S * 0.26, S * 0.075, 0, 0, Math.PI * 2); ctx.fill();
     // slow: subtle drag trail behind the feet
     if (!frozen && e.slow > 0.05 && this.fx.quality > 0.3) {
       const back = ef.facing * -1;

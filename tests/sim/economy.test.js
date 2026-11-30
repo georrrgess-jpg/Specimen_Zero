@@ -22,11 +22,11 @@ test('240 → Cryo + Bolt = 220 spent, 20 left; two wave payouts → 180', () =>
   assert.equal(m.view().boards[0].credits, 180);
 });
 
-// hpScale 1 = brief creature HP. Cryo p6 + Bolt p8 freezes and finishes two wave-3 Splitjaws.
+// hpScale 1 = brief creature HP. Cryo p6 + Bolt p7 freezes and finishes two wave-3 Splitjaws.
 function toAfterWave3(choice) {
   const m = createMatch({ missionId: 'bay_2', matchId: 'eco-' + choice, hpScale: 1 });
   m.placeTower({ padId: 'p6', towerId: 'cryo' });
-  m.placeTower({ padId: 'p8', towerId: 'bolt' });
+  m.placeTower({ padId: 'p7', towerId: 'bolt' });
   playWave(m); playWave(m);
   assert.equal(m.view().boards[0].credits, 180);
   const offer = m.view().boards[0].contract.offer;

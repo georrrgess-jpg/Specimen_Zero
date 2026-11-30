@@ -1,0 +1,14 @@
+{
+  "name": "Specimen Zero",
+  "short_name": "Specimen Zero",
+  "description": "Orbital quarantine tower defense.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0A121C",
+  "theme_color": "#101B29",
+  "icons": [
+    { "src": "assets/scenes/logo.png", "sizes": "1024x463", "type": "image/png", "purpose": "any" }
+  ]
+}

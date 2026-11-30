@@ -5,7 +5,7 @@ import { createMatch } from '../../src/sim/index.js';
 import { playToPhase, tickUntil } from './helpers.js';
 
 function duel(opts = {}) {
-  const m = createMatch({ missionId: 'test_duel', mode: 'duel', matchId: 'd', ...opts });
+  const m = createMatch({ missionId: 'test_duel', mode: 'duel', matchId: 'd', botSide: null, ...opts });
   for (const board of [0, 1]) {
     m.placeTower({ board, padId: 'p2', towerId: 'bolt' });
   }
@@ -80,7 +80,8 @@ test('duel: rival-sent creatures earn zero contract points', () => {
   assert.ok(m.view().boards[0].contract.offer, 'same offer on both boards');
   assert.ok(m.view().boards[1].contract.offer);
   m.acceptContract({ board: 0, choice: 'A' }); // 2 skitters before the flag
-  m.startWave();
+  assert.equal(m.startWave().reason, 'wrong_mode'); // duel waves start on the 8 s timer
+  playToPhase(m, 'combat');
   m.state.boards[0].pending = []; // no scheduled creatures on board 0 this wave
   m.sendCreatures({ board: 1, sendId: 'skitter_pack' });
   m.drainEvents();
@@ -92,12 +93,12 @@ test('duel: rival-sent creatures earn zero contract points', () => {
 });
 
 test('duel outcomes: both at zero on the same tick → draw; one at zero → other wins', () => {
-  const d = createMatch({ missionId: 'bay_2', mode: 'duel', matchId: 'dz', lives: 1 });
+  const d = createMatch({ missionId: 'bay_2', mode: 'duel', matchId: 'dz', lives: 1, botSide: null });
   playToPhase(d, ['won', 'lost', 'draw']);
   assert.equal(d.phase, 'draw');
   assert.equal(d.view().outcome.reason, 'both_zero');
 
-  const w = createMatch({ missionId: 'bay_2', mode: 'duel', matchId: 'dw', lives: 1 });
+  const w = createMatch({ missionId: 'bay_2', mode: 'duel', matchId: 'dw', lives: 1, botSide: null });
   w.placeTower({ board: 0, padId: 'p2', towerId: 'bolt' });
   w.placeTower({ board: 0, padId: 'p6', towerId: 'cryo' });
   playToPhase(w, ['won', 'lost', 'draw']);

@@ -327,5 +327,5 @@
   .mf-text, .mr-name { font-size: var(--fs-lg); }
   .tc-name { font-size: var(--fs-lg); }
   .set-row { grid-template-columns: auto 8rem 1fr auto; }
-  .set-hint { display: none; }
+  .set-hint { visibility: hidden; }
 }

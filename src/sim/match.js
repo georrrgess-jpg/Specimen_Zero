@@ -13,6 +13,7 @@ import { getSend } from '../content/sends.js';
 import { FEATS } from '../content/mastery.js';
 import { getPreset } from '../content/testbay.js';
 import { routeLength, pointAt, fractionAt } from './route.js';
+import { createBotState, botThink } from './bot.js';
 
 export const TICK_RATE = RULES.tickRate;
 export const DT = 1 / TICK_RATE;
@@ -65,7 +66,7 @@ function newBoard(index, lives, credits) {
     speciesSeen: {},
     feats: {},
     ledger: [],    // leaks { wave, creature, lives, tick, x, y, uid }
-    stats: { kills: {}, frozenKills: {}, leaks: 0, livesLost: 0, splitsPrevented: 0, contractsCompleted: 0, spent: 0, earned: 0 },
+    stats: { kills: {}, frozenKills: {}, leaks: 0, livesLost: 0, splitsPrevented: 0, contractsCompleted: 0, spent: 0, earned: 0, built: {} },
   };
 }
 
@@ -80,6 +81,8 @@ function initState(opts = {}) {
   const lives = opts.lives ?? (mission && mission.startLives) ?? RULES.startLives;
   const credits = opts.budget ?? RULES.startCredits;
   const nBoards = mode === 'duel' ? 2 : 1;
+  const seed = opts.seed ?? 1;
+  const botSide = mode === 'duel' ? (opts.botSide === undefined ? 1 : opts.botSide) : null;
   const boards = [];
   for (let i = 0; i < nBoards; i++) boards.push(newBoard(i, lives, credits));
   return {
@@ -92,7 +95,12 @@ function initState(opts = {}) {
     totalWaves: waves ? waves.length : 0,
     presetId: opts.presetId || null,
     hpScale: opts.hpScale ?? (mission && mission.threat && mission.threat.hpScale) ?? 1,
-    seed: opts.seed ?? 1,
+    seed,
+    botSide,
+    bot: botSide === null || botSide === undefined ? null : createBotState(seed * 7919 + 17, botSide),
+    // creation options (minus matchId), so rematch() starts a fresh run with the same settings
+    opts: { missionId: opts.missionId, mode, routeId: opts.routeId, waveSetId: opts.waveSetId, lives: opts.lives,
+      budget: opts.budget, hpScale: opts.hpScale, seed, botSide },
     tick: 0,
     waveTick: 0,
     wave: 0,
@@ -171,7 +179,20 @@ export class Match {
   }
 
   _log(name, args) {
-    this.s.actionLog.push({ tick: this.s.tick, name, args: clone(args || {}) });
+    const entry = { tick: this.s.tick, name, args: clone(args || {}) };
+    if (this._botActing) entry.bot = true; // replays skip these: the bot re-decides deterministically
+    this.s.actionLog.push(entry);
+  }
+
+  /** True while the shared send window is open (duel, combat, wave ≥ 3, first 24 s). */
+  sendWindowOpen() {
+    const s = this.s;
+    return s.mode === 'duel' && s.phase === 'combat' && s.wave >= RULES.sendFromWave && s.waveTick * DT < RULES.sendWindowSeconds - EPS;
+  }
+
+  /** Fresh run with the same settings (new matchId unless given). */
+  rematch(matchId) {
+    return createMatch({ ...this.s.opts, matchId });
   }
 
   _board(i) {
@@ -206,6 +227,7 @@ export class Match {
     b.credits -= def.cost;
     b.stats.spent += def.cost;
     b.towers.push(tower);
+    b.stats.built[towerId] = (b.stats.built[towerId] || 0) + 1;
     this._log('placeTower', { board, padId, towerId });
     this.emit('towerPlaced', board, { uid: tower.uid, towerId, padId, x: pad.x, y: pad.y, cost: def.cost, credits: b.credits });
     return { ok: true, tower: { uid: tower.uid, towerId, padId }, credits: b.credits };
@@ -234,6 +256,7 @@ export class Match {
 
   startWave() {
     const s = this.s;
+    if (s.mode === 'duel') return { ok: false, reason: 'wrong_mode' }; // duel waves start on timers
     if (s.phase !== 'deploy' && s.phase !== 'intermission') return { ok: false, reason: 'wrong_phase' };
     if (s.wave >= s.totalWaves) return { ok: false, reason: 'no_more_waves' };
     this._log('startWave', {});
@@ -280,7 +303,7 @@ export class Match {
     if (!send) return { ok: false, reason: 'unknown_send' };
     if (s.phase !== 'combat') return { ok: false, reason: 'wrong_phase' };
     const time = s.waveTick * DT;
-    if (s.wave < RULES.sendFromWave || time >= RULES.sendWindowSeconds - EPS) return { ok: false, reason: 'window_closed' };
+    if (!this.sendWindowOpen()) return { ok: false, reason: 'window_closed' };
     if (b.sendCooldown > EPS) return { ok: false, reason: 'cooldown', remaining: b.sendCooldown };
     if (b.credits < send.cost) return { ok: false, reason: 'insufficient_funds', cost: send.cost, credits: b.credits };
     const recv = s.boards[1 - board];
@@ -465,6 +488,10 @@ export class Match {
   tick() {
     const s = this.s;
     if (FINAL_PHASES.has(s.phase)) return;
+    if (s.bot) {
+      this._botActing = true;
+      try { botThink(this); } finally { this._botActing = false; }
+    }
     s.tick += 1;
     for (const b of s.boards) if (b.sendCooldown > 0) b.sendCooldown = b.sendCooldown - DT <= EPS ? 0 : b.sendCooldown - DT;
 
@@ -673,14 +700,17 @@ export class Match {
         if (sh.left > EPS) { keep.push(sh); continue; }
         const r2 = (sh.radius + EPS) * (sh.radius + EPS);
         const victims = b.enemies.filter((e) => e.alive && (e.x - sh.x) ** 2 + (e.y - sh.y) ** 2 <= r2);
+        let kills = 0;
         for (const e of victims) {
           this._damage(b, e, sh.damage, 0, 'mortar', sh.tower);
+          if (!e.alive && !e.leaked) kills++;
           if (e.alive && sh.quakeSlow > 0) {
             e.quake = Math.max(e.quake, sh.quakeDuration);
             e.quakeSlow = Math.max(e.quakeSlow, sh.quakeSlow);
           }
         }
-        this.emit('mortarImpact', b.index, { shellId: sh.id, x: sh.x, y: sh.y, radius: sh.radius, hits: victims.length, quake: sh.quakeSlow > 0 });
+        this.emit('mortarImpact', b.index, { shellId: sh.id, x: sh.x, y: sh.y, radius: sh.radius, hits: victims.length, kills, quake: sh.quakeSlow > 0 });
+        this._feat(b, 'mortarImpact', { kills });
       }
       b.shells = keep;
     }
@@ -762,16 +792,22 @@ export class Match {
         }
       }
     }
-    // Mastery feats (real matches only).
-    if (this.isReal()) {
-      for (const f of Object.values(FEATS)) {
-        const w = f.when;
-        if (w.event !== 'enemyDied') continue;
-        if (w.creature && w.creature !== e.type) continue;
-        if (w.frozen !== undefined && w.frozen !== frozen) continue;
-        b.feats[f.id] = (b.feats[f.id] || 0) + 1;
-        this.emit('featProgress', b.index, { feat: f.id, count: b.feats[f.id] });
-      }
+    const killer = towerUid ? b.towers.find((t) => t.uid === towerUid) : null;
+    this._feat(b, 'enemyDied', { creature: e.type, frozen, killerTower: killer ? killer.towerId : null });
+  }
+
+  /** Mastery feats (real matches only). `when` fields are matched against the event facts. */
+  _feat(b, event, facts) {
+    if (!this.isReal()) return;
+    for (const f of Object.values(FEATS)) {
+      const w = f.when;
+      if (w.event !== event) continue;
+      if (w.creature && w.creature !== facts.creature) continue;
+      if (w.frozen !== undefined && w.frozen !== facts.frozen) continue;
+      if (w.killerTower && w.killerTower !== facts.killerTower) continue;
+      if (w.minKills && !(facts.kills >= w.minKills)) continue;
+      b.feats[f.id] = (b.feats[f.id] || 0) + 1;
+      this.emit('featProgress', b.index, { feat: f.id, count: b.feats[f.id] });
     }
   }
 
@@ -805,8 +841,12 @@ export class Match {
       outcome: s.outcome ? { ...s.outcome } : null,
       nextWave,
       phaseTimer: s.phaseTimer,
+      botSide: s.botSide,
+      sendWindow: s.mode === 'duel' ? { open: this.sendWindowOpen(), fromWave: RULES.sendFromWave, closesIn: this.sendWindowOpen() ? RULES.sendWindowSeconds - time : 0 } : null,
       boards: s.boards.map((b) => ({
         index: b.index,
+        isBot: s.botSide === b.index,
+        sendWindowOpen: this.sendWindowOpen(),
         lives: b.lives,
         maxLives: b.maxLives,
         credits: b.credits,
@@ -888,6 +928,8 @@ export class Match {
       if (o.kind === 'kill') objective = (b.stats.kills[o.creature] || 0) >= o.count;
       else if (o.kind === 'kill_frozen') objective = (b.stats.frozenKills[o.creature] || 0) >= o.count;
       else if (o.kind === 'contracts') objective = b.stats.contractsCompleted >= o.count;
+      else if (o.kind === 'min_lives') objective = b.lives >= o.count;
+      else if (o.kind === 'no_tower') objective = !(b.stats.built[o.tower] > 0);
     }
     return {
       resultId: s.matchId,
@@ -958,7 +1000,7 @@ export function replayActions(log, opts, untilTick) {
   while (true) {
     while (i < log.length && log[i].tick === m.s.tick) {
       const a = log[i++];
-      m[a.name](a.args);
+      if (!a.bot) m[a.name](a.args);
     }
     if (m.s.tick >= end || FINAL_PHASES.has(m.s.phase)) break;
     m.tick();

@@ -302,3 +302,7 @@
 .send-card .sc-art { grid-column: auto; max-height: none; }
 .send-card .sc-name { font-size: var(--fs-lg); max-width: 100%; }
 .incoming .in-eta { text-transform: none; }
+
+.pack-card.selected { grid-template-columns: 1fr; }
+.pack-card.selected .pk-count { justify-content: flex-end; }
+@media (max-height: 430px) { .pack-card.selected { grid-template-columns: minmax(var(--touch), 1fr) auto; } .pack-card.selected .pk-name { display: none; } }

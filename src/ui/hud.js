@@ -361,14 +361,18 @@ export class Hud {
       const card = h(`div.cf.pack-card${sel ? '.selected' : ''}`,
         h('button.pack-pick', { type: 'button', 'aria-pressed': String(sel), 'aria-label': `${creatureDef(t).name} pack` },
           h('span.pk-art', sprite('creature', t)), h('span.pk-name.display', UPPER(creatureDef(t).name))),
-        h('div.pk-count', { 'aria-label': 'Pack size' },
+        // count editing only on the selected pack (page 10's edit affordance), keeps names readable on phones
+        sel ? h('div.pk-count', { 'aria-label': 'Pack size' },
           h('button.cf.icon-btn.pk-minus', { type: 'button', 'aria-label': 'Fewer' }, icon('minus')),
           h('span.display.pk-n', `×${n}`),
-          h('button.cf.icon-btn.pk-plus', { type: 'button', 'aria-label': 'More' }, icon('plus'))));
+          h('button.cf.icon-btn.pk-plus', { type: 'button', 'aria-label': 'More' }, icon('plus')))
+          : h('span.display.pk-n', `×${n}`));
       const rerender = () => { this.sigs.rail = null; this.update(this.view, this.ui); };
       onTap(card.querySelector('.pack-pick'), () => { this.local.packType = t; rerender(); });
-      onTap(card.querySelector('.pk-minus'), () => { this.local.packCounts[t] = Math.max(1, n - 1); this.local.packType = t; rerender(); });
-      onTap(card.querySelector('.pk-plus'), () => { this.local.packCounts[t] = Math.min(12, n + 1); this.local.packType = t; rerender(); });
+      if (sel) {
+        onTap(card.querySelector('.pk-minus'), () => { this.local.packCounts[t] = Math.max(1, n - 1); rerender(); });
+        onTap(card.querySelector('.pk-plus'), () => { this.local.packCounts[t] = Math.min(12, n + 1); rerender(); });
+      }
       return card;
     });
     const spawn = h('button.cf.btn.btn-primary.btn-lg', { type: 'button' }, 'Spawn');

@@ -11,32 +11,33 @@ const specimenBay = {
   board: { w: 16, h: 9 },
   // Serpentine (art book p.4): QUARANTINE top-left → right along the top → U-turn right →
   // left through the middle → U-turn left (inner bend) → right along the bottom → EVAC bottom-right.
-  // Legs 7.8 / 7.0 / 8.1 tiles, U-turns ≈4.2, total ≈ 32.1. Corners are chamfered; the renderer may
-  // smooth them. Columns x > 13.4 stay free for the right rail overlay.
+  // Legs 7.8 / 7.0 / 8.1 tiles, U-turns ≈4.1, total ≈ 31.9. Corners are chamfered; the renderer may
+  // smooth them. Playable-area rule (validated): centerline and pads inside x ≤ 13.4 (right rail) and
+  // y ∈ [1.4, 7.6] (top HUD strip / bottom card tray overlay the art).
   path: [
-    [2.4, 0.9], [2.4, 1.7],             // drop out of the quarantine door
-    [10.2, 1.7],                        // top leg (→)
-    [11.2, 2.2], [11.6, 3.1],           // right U-turn
+    [2.4, 1.4], [2.4, 1.8],             // drop out of the quarantine door (door art sits in the top strip)
+    [10.2, 1.8],                        // top leg (→)
+    [11.2, 2.3], [11.6, 3.15],          // right U-turn
     [11.2, 4.0], [10.2, 4.5],
     [3.2, 4.5],                         // middle leg (←)
-    [2.2, 5.0], [1.8, 5.9],             // left U-turn (inner bend)
-    [2.2, 6.8], [3.2, 7.3],
-    [11.3, 7.3],                        // bottom leg (→) into EVAC
+    [2.2, 5.0], [1.8, 5.85],            // left U-turn (inner bend)
+    [2.2, 6.7], [3.2, 7.2],
+    [11.3, 7.2],                        // bottom leg (→) into EVAC
   ],
   laneWidth: 0.95,
-  entry: { x: 2.4, y: 0.9, label: 'QUARANTINE' },
-  exit: { x: 11.3, y: 7.3, label: 'EVAC' },
+  entry: { x: 2.4, y: 1.4, label: 'QUARANTINE' },
+  exit: { x: 11.3, y: 7.2, label: 'EVAC' },
   pads: [
-    { id: 'p1', x: 3.4, y: 3.1 },   // between top & middle legs, left
-    { id: 'p2', x: 6.4, y: 3.1 },   // between top & middle legs, centre
-    { id: 'p3', x: 9.4, y: 3.1 },   // inside the right U-turn (covers top + middle + turn)
-    { id: 'p4', x: 13.0, y: 3.1 },  // outside the right U-turn
-    { id: 'p5', x: 3.4, y: 5.9 },   // inside the inner bend (covers middle + bottom + bend)
-    { id: 'p6', x: 6.6, y: 5.9 },   // between middle & bottom legs, centre
-    { id: 'p7', x: 9.8, y: 5.9 },   // between middle & bottom legs, right
+    { id: 'p1', x: 3.4, y: 3.15 },  // between top & middle legs, left
+    { id: 'p2', x: 6.4, y: 3.15 },  // between top & middle legs, centre
+    { id: 'p3', x: 9.4, y: 3.15 },  // inside the right U-turn (covers top + middle + turn)
+    { id: 'p4', x: 13.0, y: 3.15 }, // outside the right U-turn
+    { id: 'p5', x: 3.6, y: 5.85 },  // inside the inner bend (covers middle + bottom + bend)
+    { id: 'p6', x: 6.6, y: 5.85 },  // between middle & bottom legs, centre
+    { id: 'p7', x: 9.8, y: 5.85 },  // between middle & bottom legs, right
     { id: 'p8', x: 12.8, y: 5.6 },  // beside EVAC
-    { id: 'p9', x: 6.6, y: 0.3 },   // above the top leg
-    { id: 'p10', x: 0.4, y: 5.9 },  // outside the inner bend
+    { id: 'p9', x: 0.7, y: 2.9 },   // left of the quarantine drop
+    { id: 'p10', x: 0.4, y: 5.85 }, // outside the inner bend
   ],
   flagAt: 0.65,
   coreSections: [[0.30, 0.43], [0.68, 0.81]],
@@ -53,9 +54,112 @@ const specimenBay = {
   ],
 };
 
+// Hydroponics (art book p.13): same three-leg switchback, but the gaps between legs are filled by two
+// long planter beds, so pads only exist at the bed ends — right where the tight bends put a tower in
+// reach of two or three stretches. ARRIVALS top-left, EVAC right of the lower bed.
+const hydroponics = {
+  id: 'hydroponics',
+  sector: 'hydroponics',
+  theme: 'hydroponics',
+  name: 'Hydroponics H-2',
+  board: { w: 16, h: 9 },
+  path: [
+    [1.6, 1.4], [1.6, 1.8],
+    [10.5, 1.8],                          // top leg (→) along the upper planter
+    [11.3, 2.1], [11.7, 3.15], [11.3, 4.2], [10.5, 4.5], // tight right bend
+    [2.6, 4.5],                           // middle leg (←) between the beds
+    [1.9, 4.8], [1.6, 5.85], [1.9, 6.9], [2.6, 7.2],     // tight left bend
+    [10.6, 7.2],                          // bottom leg (→) along the lower planter
+    [11.6, 6.8], [12.4, 6.0], [12.9, 6.0], // hook up into EVAC
+  ],
+  laneWidth: 0.95,
+  entry: { x: 1.6, y: 1.4, label: 'ARRIVALS' },
+  exit: { x: 12.9, y: 6.0, label: 'EVAC' },
+  pads: [
+    { id: 'h1', x: 2.9, y: 3.15 },   // upper bed, left end
+    { id: 'h2', x: 6.4, y: 3.15 },   // gap in the upper bed
+    { id: 'h3', x: 9.9, y: 3.15 },   // upper bed, right end (inside the right bend)
+    { id: 'h4', x: 3.3, y: 5.85 },   // lower bed, left end (inside the left bend)
+    { id: 'h5', x: 6.8, y: 5.85 },   // gap in the lower bed
+    { id: 'h6', x: 9.9, y: 5.85 },   // lower bed, right end
+    { id: 'h7', x: 13.1, y: 3.1 },   // outside the right bend
+    { id: 'h8', x: 12.9, y: 7.5 },   // beside EVAC
+    { id: 'h9', x: 0.4, y: 3.2 },    // beside ARRIVALS
+    { id: 'h10', x: 0.2, y: 6.0 },   // outside the left bend
+  ],
+  flagAt: 0.65,
+  coreSections: [[0.28, 0.40], [0.66, 0.78]],
+  landmarks: [
+    { type: 'gate_arrivals', x: 1.6, y: 0.9, w: 1.6, h: 1.0 },
+    { type: 'gate_evac', x: 13.6, y: 5.9, w: 1.6, h: 1.4 },
+    { type: 'planter_long', x: 4.6, y: 3.15, w: 2.6, h: 0.9 },
+    { type: 'planter_long', x: 8.2, y: 3.15, w: 2.6, h: 0.9 },
+    { type: 'planter_long', x: 5.0, y: 5.85, w: 2.4, h: 0.9 },
+    { type: 'planter_long', x: 8.4, y: 5.85, w: 2.0, h: 0.9 },
+    { type: 'pipe_tank_green', x: 0.9, y: 7.9, w: 1.6, h: 1.4 },
+    { type: 'vent_grate', x: 13.0, y: 1.8, w: 1.0, h: 0.6 },
+    { type: 'vent_grate', x: 6.8, y: 8.2, w: 1.2, h: 0.5 },
+    { type: 'wall_sign', x: 5.2, y: 0.6, w: 3.0, h: 0.6, label: 'SPECIMEN BAY H-2' },
+  ],
+};
+
+// Exterior Array (art book p.14): long straights around a rectangular loop with a notch, exit lower-left.
+// Pads are spread out; most reach only one or two stretches. Chevrons mark the travel direction.
+const exteriorArray = {
+  id: 'exterior_array',
+  sector: 'exterior_array',
+  theme: 'exterior_array',
+  name: 'Exterior Array RAD-2',
+  board: { w: 16, h: 9 },
+  path: [
+    [1.4, 1.4], [1.4, 1.8],
+    [11.6, 1.8],                          // long top straight (→)
+    [11.6, 7.2],                          // right side (↓)
+    [7.0, 7.2],                           // bottom (←)
+    [7.0, 4.6],                           // notch up (↑)
+    [3.0, 4.6],                           // notch top (←)
+    [3.0, 7.2],                           // notch down (↓)
+    [0.6, 7.2],                           // out to EVAC (←)
+  ],
+  laneWidth: 0.95,
+  entry: { x: 1.4, y: 1.4, label: 'ARRIVALS' },
+  exit: { x: 0.6, y: 7.2, label: 'EVAC' },
+  pads: [
+    { id: 'e1', x: 4.8, y: 3.2 },    // under the top straight, over the notch
+    { id: 'e2', x: 8.4, y: 3.2 },    // under the top straight
+    { id: 'e3', x: 13.0, y: 3.6 },   // outside the right side
+    { id: 'e4', x: 5.0, y: 6.0 },    // inside the notch pocket
+    { id: 'e5', x: 10.2, y: 5.8 },   // inside the loop, bottom-right
+    { id: 'e6', x: 1.4, y: 5.0 },    // left of the notch
+    { id: 'e7', x: 0.3, y: 3.0 },    // beside ARRIVALS
+    { id: 'e8', x: 10.2, y: 3.4 },   // inside the top-right corner
+    { id: 'e9', x: 8.4, y: 5.8 },    // inside the loop, beside the notch
+    { id: 'e10', x: 13.0, y: 6.0 },  // outside the right side, low
+  ],
+  flagAt: 0.65,
+  coreSections: [[0.30, 0.42], [0.64, 0.76]],
+  chevrons: true,
+  landmarks: [
+    { type: 'gate_arrivals', x: 1.4, y: 0.9, w: 1.6, h: 1.0 },
+    { type: 'gate_evac', x: -0.2, y: 7.0, w: 1.6, h: 1.4 },
+    { type: 'antenna_dish', x: 7.0, y: 0.6, w: 1.6, h: 1.6 },
+    { type: 'radiator_bank', x: 0.2, y: 4.2, w: 0.9, h: 2.0 },
+    { type: 'radiator_bank', x: 13.5, y: 4.8, w: 0.9, h: 2.0 },
+    { type: 'railing_yellow', x: 9.6, y: 0.8, w: 3.0, h: 0.5 },
+    { type: 'railing_yellow', x: 3.6, y: 0.8, w: 3.0, h: 0.5 },
+    { type: 'crates', x: 12.6, y: 8.2, w: 1.2, h: 1.0 },
+    { type: 'crates', x: 5.0, y: 8.2, w: 1.0, h: 0.9 },
+  ],
+};
+
 export const ROUTES = {
   [specimenBay.id]: specimenBay,
+  [hydroponics.id]: hydroponics,
+  [exteriorArray.id]: exteriorArray,
 };
+
+/** Playable area shared by all boards: the HUD top strip, bottom card tray and right rail overlay the art. */
+export const PLAYABLE = { xMin: 0, xMax: 13.4, yMin: 1.4, yMax: 7.6 };
 
 export function getRoute(id) {
   return ROUTES[id] || null;

@@ -127,9 +127,13 @@ function loop(t) {
 }
 
 // ---------------------------------------------------------------- capture scenarios
+const LEAN_PLAN = { build: [{ padId: 'p2', towerId: 'cryo' }, { padId: 'p6', towerId: 'bolt' }, { padId: 'p5', towerId: 'mortar' }], contracts: { 3: 'A', 6: 'B' } };
+const SHOWCASE_PLAN = { build: [{ padId: 'p5', towerId: 'cryo' }, { padId: 'p6', towerId: 'bolt' }, { padId: 'p2', towerId: 'mortar' }], contracts: { 3: 'A', 6: 'A' } };
+const DENSE_PLAN = { build: [{ padId: 'p6', towerId: 'cryo' }, { padId: 'p7', towerId: 'bolt' }, { padId: 'p5', towerId: 'mortar' }], contracts: { 3: 'A', 6: 'A' } };
+let scenarioPlan = DEMO_PLAN;
 function freshPlayMatch() {
   match = createMatch({ missionId: q.get('mission') || 'bay_2' });
-  player = new PlanPlayer(match, DEMO_PLAN, { pause: 1.2 });
+  player = new PlanPlayer(match, scenarioPlan, { pause: 1.2 });
   renderer.setMatch(match);
 }
 /** Headless fast-forward until pred(match, eventsThisTick) → returns tick, or -1. */
@@ -158,7 +162,11 @@ function replayTo(tick, { liveTicks = 24, settle = 0.1, alpha = 0.5 } = {}) {
 
 const SCENARIOS = {
   frozen_split() {
-    const T = findTick((m, evs) => evs.some((e) => e.type === 'enemyDied' && e.frozen && e.splitSuppressed));
+    // a split-preventing kill in open view (below the top strip) with other specimens on the lane
+    scenarioPlan = SHOWCASE_PLAN;
+    const hit = (minY, minE) => (m, evs) => evs.some((e) => e.type === 'enemyDied' && e.frozen && e.splitSuppressed && e.y > minY) && m.state.boards[0].enemies.length >= minE;
+    let T = -1;
+    for (const [y, n] of [[3.5, 5], [3.5, 3], [2.6, 2], [0, 0]]) { T = findTick(hit(y, n)); if (T >= 0) break; }
     return replayTo(T, { settle: 0.13 });
   },
   upgrade() {
@@ -174,6 +182,7 @@ const SCENARIOS = {
   },
   dense() {
     // the busiest tick of the busiest wave (most live enemies)
+    scenarioPlan = DENSE_PLAN; // fewer towers → the busiest moment of a real wave
     let best = { n: -1, tick: 0 };
     freshPlayMatch();
     for (let i = 0; i < 30 * 60 * 25 && !['won', 'lost', 'draw'].includes(match.phase); i++) {
